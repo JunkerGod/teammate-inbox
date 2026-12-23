@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { FakeGitHub, file, run, tempDir } from "./helpers/fake.mjs";
+import { FakeGitHub, PACKAGE, file, run, tempDir } from "./helpers/fake.mjs";
 
 const read = (cwd, name) => fs.readFileSync(path.join(cwd, name), "utf8");
 const snapshot = (cwd) => Object.fromEntries(fs.readdirSync(cwd, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => [path.join(e.parentPath, e.name), fs.readFileSync(path.join(e.parentPath, e.name), "utf8")]));
@@ -20,7 +20,9 @@ test("sets up a new repo, adds the person running it, and does nothing the secon
   const skill = read(cwd, ".claude/skills/complete-tasks/SKILL.md");
   assert.match(skill, /disable-model-invocation: true/);
   assert.match(skill, /\$\{CLAUDE_SKILL_DIR\}\/\.\.\/\.\.\/teammate-inbox\/cli\.mjs" list/);
+  assert.match(skill, /^allowed-tools: Bash\(node "\$\{CLAUDE_SKILL_DIR\}\/\.\.\/\.\.\/teammate-inbox\/cli\.mjs" list\)/m);
   assert.doesNotMatch(skill, /PLUGIN_ROOT/);
+  assert.match(read(cwd, ".claude/skills/send-task/SKILL.md"), /ask if you should send it/);
 
   const before = snapshot(cwd);
   for (const argv of [["init", "--yes"], YES]) assert.match((await run(github, argv, { cwd })).out, /Already set up/);
@@ -137,4 +139,23 @@ test("warns when git ignores the files", async (t) => {
 
 test("rejects bad members", async (t) => {
   for (const member of ["not a login", "a=\u001b[31m", "=x"]) assert.equal((await run(new FakeGitHub(), ["init", "--yes", "--member", member], { cwd: tempDir(t) })).code, 1);
+});
+
+test("--plugin adds only the team list and the label", async (t) => {
+  const github = new FakeGitHub();
+  github.labels = [];
+  const cwd = tempDir(t);
+  const { code, out } = await run(github, [...YES, "--plugin"], { cwd });
+  assert.equal(code, 0);
+  assert.match(out, /commit this and merge it into main:\n\n {2}git add \.teammate-inbox\.json\n/);
+  assert.deepEqual(fs.readdirSync(cwd).sort(), [".git", ".teammate-inbox.json"]);
+  assert.deepEqual(github.labels, ["for-agent"]);
+  assert.match((await run(github, ["init", "--plugin", "--yes"], { cwd })).out, /Already set up/);
+});
+
+test("skills only pre-approve commands that can't post the agent's own words", () => {
+  const skills = fs.readdirSync(path.join(PACKAGE, "skills"));
+  assert.deepEqual(skills.sort(), ["check-status", "complete-tasks", "send-task", "setup"]);
+  const approved = skills.flatMap((name) => read(PACKAGE, `skills/${name}/SKILL.md`).match(/^allowed-tools: (.*)$/m)?.[1].split(", ") ?? []);
+  assert.deepEqual(approved.map((rule) => rule.replace('Bash(node "${CLAUDE_PLUGIN_ROOT}/cli.mjs" ', "").slice(0, -1)).sort(), ["list", "started *", "status", "status --all"]);
 });

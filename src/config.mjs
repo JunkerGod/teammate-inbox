@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { UserError } from "./errors.mjs";
 import { clean } from "./text.mjs";
 
@@ -59,6 +61,29 @@ export function parseConfig(text, where = CONFIG_FILE) {
   }
   if (problems.length) throw new UserError(`${where} has ${problems.length === 1 ? "a problem" : "problems"}:\n${problems.map((p) => `  - ${p}`).join("\n")}`, `It should look like this: ${EXAMPLE}`);
   return { label, team };
+}
+
+/**
+ * The nearest folder, from this one up, that holds a config file.
+ * @param {string} from
+ */
+export function findRoot(from) {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, CONFIG_FILE))) return dir;
+    if (dir === path.dirname(dir)) return null;
+  }
+}
+
+/**
+ * The label in the config on disk. Files on disk aren't trusted, so check it against the config on GitHub.
+ * @param {string} cwd
+ */
+export function guessLabel(cwd) {
+  try {
+    return parseConfig(fs.readFileSync(path.join(findRoot(cwd) ?? cwd, CONFIG_FILE), "utf8")).label;
+  } catch {
+    return DEFAULT_LABEL;
+  }
 }
 
 /** @param {Config} config */

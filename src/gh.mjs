@@ -45,6 +45,9 @@ export function explain(error) {
   if (/no git remotes|none of the git remotes|not a git repository/i.test(text)) {
     return new UserError("This folder isn't linked to a GitHub repo.", "Run this inside a clone of your team's repo.");
   }
+  if (/Could not resolve to a Repository/i.test(text)) {
+    return new UserError("GitHub can't find this repo, or your account can't see it.", "Check which account you're using with: gh auth status");
+  }
   if (/set-default|No default remote/i.test(text)) {
     return new UserError("gh doesn't know which of this repo's remotes to use.", "Run: gh repo set-default");
   }

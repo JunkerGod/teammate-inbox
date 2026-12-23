@@ -6,7 +6,7 @@ import { getRepo, hasLabel } from "../github.mjs";
 import { HOOK_SUMMARY, SETTINGS_FILE, TOOL_DIR, withHook } from "../settings.mjs";
 import { clean, oneLine } from "../text.mjs";
 
-const SKILLS = ["complete-tasks", "check-status"];
+const SKILLS = ["send-task", "complete-tasks", "check-status"];
 const PLUGIN_CLI = "${CLAUDE_PLUGIN_ROOT}/cli.mjs";
 // Found from the skill, not from the project folder, which is wrong when Claude Code starts in a subfolder.
 const SKILL_CLI = "${CLAUDE_SKILL_DIR}/../../teammate-inbox/cli.mjs";
@@ -114,9 +114,11 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
   if (!fs.existsSync(path.join(packageRoot, "skills"))) throw new UserError("This copy of the tool can't run init.", "Run: npx teammate-inbox@latest init");
   const root = git.root();
   const repo = getRepo(gh);
-  const tool = toolFiles(packageRoot);
-  const skills = skillFiles(packageRoot);
-  const files = [CONFIG_FILE, SETTINGS_FILE, ...tool.map((f) => f.file), ...skills.map((f) => f.file)];
+  // With the plugin, each person has the tool and skills already, so the repo only needs the team list.
+  const plugin = Boolean(values.plugin);
+  const tool = plugin ? [] : toolFiles(packageRoot);
+  const skills = plugin ? [] : skillFiles(packageRoot);
+  const files = [CONFIG_FILE, ...(plugin ? [] : [SETTINGS_FILE]), ...tool.map((f) => f.file), ...skills.map((f) => f.file)];
   for (const file of files) checkPath(root, file);
   const oldConfig = read(path.join(root, CONFIG_FILE));
 
@@ -142,7 +144,7 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
 
   if (oldConfig === null || members.length) add(CONFIG_FILE, formatConfig(config), formatConfig(config));
   for (const { file, text } of tool) add(file, text);
-  for (const name of filesIn(path.join(root, TOOL_DIR))) {
+  for (const name of plugin ? [] : filesIn(path.join(root, TOOL_DIR))) {
     const file = `${TOOL_DIR}/${name}`;
     if (!tool.some((t) => t.file === file)) changes.push({ file, text: null, action: "remove", note: "not part of this version" });
   }
@@ -153,9 +155,11 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
     }
     add(file, text);
   }
-  const oldSettings = read(path.join(root, SETTINGS_FILE));
-  const newSettings = withHook(oldSettings);
-  if (newSettings !== oldSettings) add(SETTINGS_FILE, newSettings, `Everything already in the file stays. This hook is set:\n${HOOK_SUMMARY}`);
+  if (!plugin) {
+    const oldSettings = read(path.join(root, SETTINGS_FILE));
+    const newSettings = withHook(oldSettings);
+    if (newSettings !== oldSettings) add(SETTINGS_FILE, newSettings, `Everything already in the file stays. This hook is set:\n${HOOK_SUMMARY}`);
+  }
   const needsLabel = !hasLabel(gh, repo, config.label);
 
   if (!changes.length && !needsLabel) {
@@ -202,6 +206,7 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
       throw new UserError(`The files are in place, but the label couldn't be created. ${/** @type {Error} */ (error).message}`, `Ask someone who can edit ${repo.fullName} to run init, or to create a label called ${config.label}.`);
     }
   }
-  print(`\nDone. Next, commit these and merge them into ${repo.defaultBranch}:\n\n  git add ${CONFIG_FILE} ${SETTINGS_FILE} ${TOOL_DIR} ${SKILLS.map((s) => `.claude/skills/${s}`).join(" ")}\n\nNothing works until they're there, because that's the only place the team list is read from.`);
+  const paths = plugin ? [CONFIG_FILE] : [CONFIG_FILE, SETTINGS_FILE, TOOL_DIR, ...SKILLS.map((s) => `.claude/skills/${s}`)];
+  print(`\nDone. Next, commit ${plugin ? "this and merge it" : "these and merge them"} into ${repo.defaultBranch}:\n\n  git add ${paths.join(" ")}\n\nNothing works until then, because that's the only place the team list is read from.`);
   print(`Everyone in ${CONFIG_FILE} can send work to your agents, so review any change to it.`);
 }

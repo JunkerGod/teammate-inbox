@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "../errors.mjs";
 import { open } from "../github.mjs";
+import { refuseSecrets } from "../secrets.mjs";
 import { oneLine } from "../text.mjs";
 
 export const MAX_BODY = 65_536; // GitHub's limit
@@ -27,6 +28,8 @@ export function send({ gh, cwd, print }, { values }) {
   const title = oneLine(String(values.title), 256);
   if (!title) throw new UserError("The title is empty.");
   const text = readText(cwd, String(values.file));
+  refuseSecrets(title, "the title");
+  refuseSecrets(text, String(values.file));
 
   const { repo, config } = open(gh);
   const to = config.team.get(String(values.to).replace(/^@/, "").toLowerCase());

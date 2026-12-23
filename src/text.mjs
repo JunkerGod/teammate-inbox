@@ -21,6 +21,16 @@ export function clean(text) {
   return text.replace(/\r\n?/g, "\n").replace(CSI, "").replace(CONTROL, "").replace(HIDDEN, "").replace(JOINERS, "");
 }
 
+// HTML comments, and link definitions such as "[//]: # (text)". Not footnotes, which do show.
+const UNSEEN = /<!--|^[ \t>]*\[(?!\^)[^\]\n]+\]:[ \t]*(?:\n[ \t]*)?(?:<[^>\n]*>|\S+)(?:[ \t]*$|[ \t]+["'(])/m;
+
+/**
+ * Whether GitHub's page may leave out part of some Markdown. A person reading it there would then see less than an agent
+ * does. This looks inside code too, where the text does show, because a false alarm is better than a miss.
+ * @param {string} markdown
+ */
+export const mayHide = (markdown) => UNSEEN.test(clean(markdown));
+
 /**
  * Cleans text, flattens it to one line and limits its length.
  * @param {string} text

@@ -1,12 +1,13 @@
-import { getIssues, open } from "../github.mjs";
+import { guessLabel } from "../config.mjs";
+import { openInbox } from "../github.mjs";
 import { editedNote, ignoredLine, titleOf, toJson } from "../show.mjs";
 import { isFor, toTasks } from "../tasks.mjs";
 import { quote, when } from "../text.mjs";
 
 /** @type {import("../main.mjs").Command} */
-export function list({ gh, print }, { values }) {
-  const { repo, config, me } = open(gh);
-  const { tasks, ignoredIssues } = toTasks(config, getIssues(gh, repo, { label: config.label, state: "OPEN" }));
+export function list({ gh, cwd, print }, { values }) {
+  const { repo, config, me, open } = openInbox(gh, { guess: guessLabel(cwd) });
+  const { tasks, ignoredIssues } = toTasks(config, open);
   const mine = tasks.filter((t) => isFor(t, me));
   const ignoredComments = mine.reduce((n, t) => n + t.ignoredComments, 0);
 

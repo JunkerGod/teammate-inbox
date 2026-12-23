@@ -1,6 +1,7 @@
 import { UserError } from "../errors.mjs";
 import { getIssue, open } from "../github.mjs";
 import { STARTED, isFor, reportMarker, toTask } from "../tasks.mjs";
+import { refuseSecrets } from "../secrets.mjs";
 import { oneLine } from "../text.mjs";
 import { MAX_BODY, readText } from "./send.mjs";
 
@@ -12,18 +13,37 @@ function taskNumber(text) {
 }
 
 /**
- * Loads a task and checks that this person may post on it.
  * @param {import("../gh.mjs").Gh} gh
  * @param {number} number
  */
-function myTask(gh, number) {
+function anyTask(gh, number) {
   const { repo, config, me } = open(gh);
   const issue = getIssue(gh, repo, number);
   if (!issue.labels.nodes.some((l) => l.name.toLowerCase() === config.label.toLowerCase())) throw new UserError(`#${number} isn't a task: it doesn't have the ${config.label} label.`);
   const task = toTask(config, issue);
   if (!task) throw new UserError(`#${number} was written by someone outside the team, so it isn't a task.`);
-  if (!isFor(task, me)) throw new UserError(`#${number} isn't assigned to you.`, "Only the person a task is assigned to can start it or report on it.");
   return { repo, task, me };
+}
+
+/**
+ * Loads a task and checks that this person may start it or report on it.
+ * @param {import("../gh.mjs").Gh} gh
+ * @param {number} number
+ */
+function myTask(gh, number) {
+  const found = anyTask(gh, number);
+  if (!isFor(found.task, found.me)) throw new UserError(`#${number} isn't assigned to you.`, "Only the person a task is assigned to can start it or report on it. To say something on it, use: reply");
+  return found;
+}
+
+/**
+ * @param {string} cwd
+ * @param {string} file
+ */
+function readPost(cwd, file) {
+  const text = readText(cwd, file);
+  refuseSecrets(text, file);
+  return text;
 }
 
 /**
@@ -31,7 +51,7 @@ function myTask(gh, number) {
  * @param {{ repo: import("../github.mjs").Repo, number: number, body: string, dryRun: boolean, alsoCloses?: boolean }} post
  */
 function comment({ gh, print }, { repo, number, body, dryRun, alsoCloses }) {
-  if (body.length > MAX_BODY) throw new UserError(`The report is ${body.length} characters. GitHub allows ${MAX_BODY}.`, "Shorten it.");
+  if (body.length > MAX_BODY) throw new UserError(`That's ${body.length} characters. GitHub allows ${MAX_BODY}.`, "Shorten it.");
   if (dryRun) print(`Dry run: nothing was posted.\nWould comment on #${number}${alsoCloses ? " and close it" : ""}:\n\n${body}`);
   else gh.run(["issue", "comment", String(number), "--repo", repo.fullName, "--body-file=-"], body);
 }
@@ -56,7 +76,7 @@ export function report(context, { values, positionals }) {
   const { state, file } = values;
   if (!positionals[0] || (state !== "done" && state !== "waiting") || !file) throw new UserError("Usage: teammate-inbox report <number> --state done|waiting --file <report.md>");
   const number = taskNumber(positionals[0]);
-  const text = readText(context.cwd, String(file));
+  const text = readPost(context.cwd, String(file));
   const { repo, task, me } = myTask(context.gh, number);
   const dryRun = Boolean(values["dry-run"]);
   const closes = state === "done" && task.open;
@@ -71,4 +91,20 @@ export function report(context, { values, positionals }) {
     }
   }
   context.print(`Sent the ${state} report on #${number} to ${task.sender.name}${closes ? ", and closed the task" : ""}.`);
+}
+
+/**
+ * Answers a question or adds to a task. Anyone on the team can, so it has no marker and can't change who's trusted.
+ * @type {import("../main.mjs").Command}
+ */
+export function reply(context, { values, positionals }) {
+  if (!positionals[0] || !values.file) throw new UserError("Usage: teammate-inbox reply <number> --file <reply.md>");
+  const number = taskNumber(positionals[0]);
+  const text = readPost(context.cwd, String(values.file));
+  const { repo, task, me } = anyTask(context.gh, number);
+  if (!task.open) throw new UserError(`#${number} is closed, so nobody would act on a reply.`, `If there's more to do, reopen it first with: gh issue reopen ${number}`);
+  const others = [...new Set([...task.assignees, task.sender])].filter((m) => m !== me);
+  const dryRun = Boolean(values["dry-run"]);
+  comment(context, { repo, number, dryRun, body: `${[...others.map((m) => `@${m.login}`), `**${me.name} replied:**`].join(" ")}\n\n${text}\n` });
+  if (!dryRun) context.print(`Sent your reply on #${number}${others.length ? ` to ${others.map((m) => m.name).join(" and ")}` : ""}.`);
 }

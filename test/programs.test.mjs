@@ -78,6 +78,7 @@ test("explains gh's errors without passing on control characters", () => {
   assert.match(explain({ message: "x", stderr: "\u001b[31mHTTP 401: Bad credentials" }).message, /isn't signed in/);
   assert.match(explain({ message: "x", stderr: "no git remotes found" }).message, /isn't linked/);
   assert.match(explain({ message: "x", code: "ETIMEDOUT" }).message, /too long/);
+  assert.match(explain({ message: "x", stderr: "gh: Could not resolve to a Repository with the name 'team/app'." }).message, /can't find this repo, or your account can't see it/);
   assert.equal(explain({ message: "x", stderr: "\u001b[31mOdd\u0007" }).message, "GitHub said: Odd");
 });
 

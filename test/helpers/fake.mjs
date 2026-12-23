@@ -1,4 +1,5 @@
 // An in-memory GitHub that answers the same gh calls the tool makes, in the shapes GitHub really returns.
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -67,9 +68,6 @@ export class FakeGitHub {
       if (login === "nobody") throw new UserError("GitHub said: gh: Not Found (HTTP 404)");
       return JSON.stringify({ login: login.toLowerCase(), type: login === "acme" ? "Organization" : "User" });
     }
-    if (args[0] === "api" && args[1] === "repos/{owner}/{repo}") {
-      return JSON.stringify({ owner: { login: "team" }, name: "app", full_name: "team/app", private: !this.isPublic, has_issues: this.hasIssues, default_branch: "main", permissions: { push: this.canWrite } });
-    }
     if (args[0] === "api" && args[1] === "graphql") return JSON.stringify({ data: this.query(args) });
     if (args[0] === "label" && args[1] === "create") { this.labels.push(args[2]); return ""; }
     if (args[0] === "issue") return this.write(args, input);
@@ -84,15 +82,23 @@ export class FakeGitHub {
       return { nodes: structuredClone(all.slice(from, from + size)), pageInfo: { hasNextPage: from + size < all.length, endCursor: String(from + size) } };
     };
     const full = (issue) => ({ ...structuredClone(issue), comments: page(issue.comments) });
+    const issues = (state, since, after) => {
+      const all = this.issues.filter((i) => i.state === state && i.updatedAt >= since && i.labels.nodes.some((l) => l.name === vars.label)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const { nodes, pageInfo } = page(all, after);
+      return { nodes: nodes.map(full), pageInfo };
+    };
+    const viewer = { login: this.viewer };
+    const repo = {
+      owner: { login: "team" }, name: "app", nameWithOwner: "team/app", isPrivate: !this.isPublic, hasIssuesEnabled: this.hasIssues, viewerPermission: this.canWrite ? "WRITE" : "READ",
+      defaultBranchRef: { name: "main" }, object: this.configText === null ? null : { text: this.configText },
+    };
+    if (["Repo", "Inbox"].includes(name)) assert.deepEqual([vars.owner, vars.name], ["{owner}", "{repo}"]);
     const find = () => this.issues.find((i) => i.number === Number(vars.number));
     switch (name) {
-      case "Context": return { viewer: { login: this.viewer }, repository: { object: this.configText === null ? null : { text: this.configText } } };
+      case "Repo": return { viewer, repository: repo };
+      case "Inbox": return { viewer, repository: { ...repo, OPEN: issues("OPEN", ""), ...(vars.closed === "true" ? { CLOSED: issues("CLOSED", vars.since) } : {}) } };
       case "Label": return { repository: { label: this.labels.includes(vars.label) ? { name: vars.label } : null } };
-      case "Issues": {
-        const all = this.issues.filter((i) => i.state === vars.state && i.labels.nodes.some((l) => l.name === vars.label)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        const { nodes, pageInfo } = page(all, vars.after);
-        return { repository: { issues: { nodes: nodes.map(full), pageInfo } } };
-      }
+      case "Issues": return { repository: { issues: issues(vars.state, vars.since, vars.after) } };
       case "Issue": {
         if (!find()) throw new UserError(`GitHub said: gh: Could not resolve to an Issue with the number of ${vars.number}.`);
         return { repository: { issue: full(find()) } };

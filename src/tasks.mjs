@@ -1,4 +1,5 @@
 // Turns raw GitHub issues into tasks, and decides whose words to trust. See docs/protocol.md.
+import { mayHide } from "./text.mjs";
 
 /**
  * @typedef {import("./config.mjs").Config} Config
@@ -6,7 +7,7 @@
  * @typedef {import("./github.mjs").Actor} Actor
  * @typedef {import("./github.mjs").RawIssue} RawIssue
  * @typedef {import("./github.mjs").RawComment} RawComment
- * @typedef {"not started" | "running" | "waiting" | "done" | "reopened" | "closed"} Status
+ * @typedef {"not started" | "running" | "waiting" | "answered" | "done" | "reopened" | "closed"} Status
  * @typedef {{ type: "started" } | { type: "report", state: "done" | "waiting" }} Marker
  * @typedef {{ by: string, login: string, at: string }} Edit
  * @typedef {{ author: Member, createdAt: string, url: string, body: string, marker: Marker | null, edits: Edit[] }} Comment
@@ -96,7 +97,9 @@ export function toTask(config, issue) {
   // Only the person the task is for can say it started or finished, and only in words nobody else has changed.
   for (const c of comments) if (!assignees.includes(c.author) || c.edits.some((e) => e.login !== c.author.login)) c.marker = null;
   const marked = comments.filter((c) => c.marker).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const last = marked.at(-1)?.marker ?? null;
+  const newest = marked.at(-1);
+  // The question came from whoever posted the report, so their own later comments don't answer it. Unless they sent the task to themselves.
+  const answered = comments.some((c) => newest && c.createdAt > newest.createdAt && (c.author !== newest.author || c.author === sender));
   const startedAt = marked.find((c) => c.marker?.type === "started")?.createdAt ?? null;
   const open = issue.state === "OPEN";
 
@@ -112,10 +115,12 @@ export function toTask(config, issue) {
   const others = [...new Set(edits.filter((e) => e.login !== sender.login).map((e) => e.by))];
   if (others.length) warnings.push(`Edited by ${others.join(" and ")}, not only by ${sender.name} who sent it.`);
   if (startedAt && edits.some((e) => e.at > startedAt)) warnings.push("Edited after it was started, so it may not say what it said then.");
+  if (!withheld && mayHide(issue.body)) warnings.push("The task may hold text that GitHub's page doesn't show, such as an HTML comment.");
+  for (const name of new Set(comments.filter((c) => mayHide(c.body)).map((c) => c.author.name))) warnings.push(`A comment by ${name} may hold text that GitHub's page doesn't show, such as an HTML comment.`);
 
   return {
     number: issue.number, url: issue.url, title: withheld ? null : issue.title, body: withheld ? null : issue.body, withheld, open,
-    status: statusOf(open, last), sender, assignees, createdAt: issue.createdAt, closedAt: issue.closedAt, startedAt,
+    status: statusOf(open, newest?.marker ?? null, answered), sender, assignees, createdAt: issue.createdAt, closedAt: issue.closedAt, startedAt,
     edits, warnings, comments, ignoredComments: issue.comments.nodes.length - comments.length,
   };
 }
@@ -124,14 +129,16 @@ export function toTask(config, issue) {
  * The newest marker decides.
  * @param {boolean} open
  * @param {Marker | null} last
+ * @param {boolean} answered
  * @returns {Status}
  */
-function statusOf(open, last) {
+function statusOf(open, last, answered) {
   const finished = last?.type === "report" && last.state === "done";
   if (!open) return finished ? "done" : "closed";
   if (!last) return "not started";
   if (last.type === "started") return "running";
-  return finished ? "reopened" : "waiting";
+  if (finished) return "reopened";
+  return answered ? "answered" : "waiting";
 }
 
 /**
@@ -143,6 +150,20 @@ export function toTasks(config, issues) {
   const tasks = all.filter((t) => t !== null).sort((a, b) => a.number - b.number);
   return { tasks, ignoredIssues: all.length - tasks.length };
 }
+
+/**
+ * Every "started" and report newer than a date, oldest first.
+ * @param {Task[]} tasks
+ * @param {string} since
+ */
+export const updatesSince = (tasks, since) => tasks.flatMap((task) => task.comments.filter((c) => c.marker && c.createdAt > since).map((comment) => ({ task, comment })))
+  .sort((a, b) => a.comment.createdAt.localeCompare(b.comment.createdAt));
+
+/**
+ * @param {Task[]} tasks
+ * @param {string} since
+ */
+export const reportsSince = (tasks, since) => updatesSince(tasks, since).filter(({ comment }) => comment.marker?.type === "report");
 
 /**
  * @param {Task} task

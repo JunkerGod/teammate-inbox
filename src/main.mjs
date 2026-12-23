@@ -6,7 +6,7 @@ import { doctor } from "./commands/doctor.mjs";
 import { hook } from "./commands/hook.mjs";
 import { init } from "./commands/init.mjs";
 import { list } from "./commands/list.mjs";
-import { report, started } from "./commands/post.mjs";
+import { reply, report, started } from "./commands/post.mjs";
 import { send } from "./commands/send.mjs";
 import { status } from "./commands/status.mjs";
 import { UserError } from "./errors.mjs";
@@ -27,11 +27,12 @@ const flag = { type: /** @type {const} */ ("boolean") };
 
 /** @type {Record<string, { run: Command, options: import("node:util").ParseArgsConfig["options"], positionals: number }>} */
 const COMMANDS = {
-  init: { run: init, options: { member: { ...text, multiple: true }, yes: { ...flag, short: "y" }, "dry-run": flag }, positionals: 0 },
+  init: { run: init, options: { member: { ...text, multiple: true }, yes: { ...flag, short: "y" }, plugin: flag, "dry-run": flag }, positionals: 0 },
   send: { run: send, options: { to: text, title: text, file: text, "dry-run": flag }, positionals: 0 },
   list: { run: list, options: { json: flag }, positionals: 0 },
   started: { run: started, options: { "dry-run": flag }, positionals: 1 },
   report: { run: report, options: { state: text, file: text, "dry-run": flag }, positionals: 1 },
+  reply: { run: reply, options: { file: text, "dry-run": flag }, positionals: 1 },
   status: { run: status, options: { all: flag, json: flag }, positionals: 0 },
   hook: { run: hook, options: { plugin: flag }, positionals: 0 },
   doctor: { run: doctor, options: {}, positionals: 0 },
@@ -40,13 +41,16 @@ const COMMANDS = {
 const HELP = `teammate-inbox ${VERSION}
 Hand tasks between teammates' coding agents using only GitHub issues.
 
-  init [--member <login>=<Name>]... [--yes] [--dry-run]    Set up this repo, or update it
+  init [--member <login>=<Name>]... [--plugin] [--yes] [--dry-run]
+                                                           Set up this repo, or update it. --plugin adds only the
+                                                           team list, for teams that install the plugin
   send --to <login> --title "..." --file <prompt.md> [--dry-run]
                                                            Send a task to a teammate
   list [--json]                                            Show your open tasks
   started <number> [--dry-run]                             Tell the sender you've started
   report <number> --state done|waiting --file <report.md> [--dry-run]
                                                            Send a report. "done" closes the task
+  reply <number> --file <reply.md> [--dry-run]             Answer a question on a task, or add to it
   status [--all] [--json]                                  Show every task, and what's new
   doctor                                                   Check your setup
   hook                                                     Used by Claude Code when a session starts

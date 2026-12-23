@@ -187,7 +187,7 @@ test("a stranger's flood of comments can't slow the hook or fake a state", async
   for (let i = 0; i < 50; i++) github.comment(issue, "mallory", "EVIL");
   const { out } = await run(github, ["hook"], { cwd });
   assert.match(out, /1 open task for you\. Type[^]*state not checked, it has many comments/);
-  assert.equal(github.calls.length, 3);
+  assert.equal(github.calls.length, 1);
 });
 
 test("a report on a task closed long ago still shows once", async (t) => {
@@ -247,4 +247,105 @@ test("help, version and unknown commands", async (t) => {
   assert.match((await run(github, ["list", "--help"], { cwd })).out, /send --to/);
   assert.match((await run(github, ["--version"], { cwd })).out, /^\d+\.\d+\.\d+$/);
   assert.match((await run(github, ["constructor"], { cwd })).err, /There's no "constructor" command/);
+});
+
+test("a session start makes one call, even when the config on disk has the wrong label or team", async (t) => {
+  const github = new FakeGitHub();
+  const cwd = tempDir(t);
+  github.issue();
+  file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
+  assert.match((await run(github, ["hook"], { cwd })).out, /1 open task for you/);
+  assert.equal(github.calls.length, 1);
+  // Only the copy on GitHub is trusted, so a different label on disk costs extra calls and changes nothing else.
+  file(cwd, ".teammate-inbox.json", JSON.stringify({ version: 1, label: "bug", team: { mallory: "Alex", sam: "Sam" } }));
+  github.issue({ from: "mallory", title: "EVIL", labels: ["bug", "for-agent"] });
+  const { out } = await run(github, ["hook"], { cwd });
+  assert.match(out, /1 open task for you/);
+  assert.doesNotMatch(out, /EVIL/);
+});
+
+test("the sender hears about new reports at their next session start, until they check", async (t) => {
+  const github = new FakeGitHub({ viewer: "alex" });
+  const cwd = tempDir(t);
+  file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
+  const notice = async (...flags) => { const { out } = await run(github, ["hook", ...flags], { cwd }); return out ? JSON.parse(out) : null; };
+  github.started(github.issue({ title: "Footer" }));
+  github.report(github.issue({ title: "From Kim, not Alex", from: "kim" }), "done");
+  assert.equal(await notice(), null); // "started" isn't worth interrupting for, and Kim's report is Kim's news
+  github.report(github.issues[0], "waiting", "sam", "2026-03-10T11:00:00Z", "SECRET QUESTION");
+  github.report(github.issue({ title: "Header", state: "CLOSED", closedAt: "2026-03-10T11:30:00Z" }), "done", "sam", "2026-03-10T11:30:00Z");
+  const { systemMessage, hookSpecificOutput } = await notice();
+  assert.equal(systemMessage, "teammate-inbox: 2 new reports on tasks you sent, 1 waiting on an answer. Type /check-status to read them.");
+  assert.match(hookSpecificOutput.additionalContext, /#1 \[waiting\] from Sam \(sam\): "Footer"\n- #3 \[done\] from Sam \(sam\): "Header"/);
+  assert.doesNotMatch(hookSpecificOutput.additionalContext, /SECRET/);
+  assert.match((await notice("--plugin")).systemMessage, /\/teammate-inbox:check-status/);
+  await run(github, ["status"], { cwd });
+  assert.equal(await notice(), null);
+});
+
+test("a question on a task can be answered, and both sides see it", async (t) => {
+  const github = new FakeGitHub();
+  const cwd = tempDir(t);
+  file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
+  file(cwd, "q.md", "Which blue?"); file(cwd, "a.md", "The dark one.");
+  const as = (viewer, ...argv) => { github.viewer = viewer; return run(github, argv, { cwd }); };
+  const state = async () => (await as("alex", "status", "--json")).out.match(/"status": "([^"]+)"/)[1];
+  github.issue();
+  await as("sam", "started", "1");
+  await as("sam", "report", "1", "--state", "waiting", "--file", "q.md");
+  await as("sam", "reply", "1", "--file", "q.md");
+  assert.equal(await state(), "waiting"); // asking again isn't an answer
+  assert.match((await as("alex", "reply", "1", "--file", "a.md")).out, /Sent your reply on #1 to Sam/);
+  assert.match(github.issues[0].comments.at(-1).body, /^@sam \*\*Alex replied:\*\*\n\nThe dark one\.\n$/);
+  assert.equal(await state(), "answered");
+  assert.match((await as("sam", "list")).out, /#1 \[answered\][^]*\| The dark one\./);
+  await as("sam", "report", "1", "--state", "done", "--file", "a.md");
+  assert.equal(await state(), "done");
+  assert.match((await as("alex", "reply", "1", "--file", "a.md")).err, /is closed, so nobody would act on a reply[^]*gh issue reopen 1/);
+});
+
+test("the hook says when a question has been answered", async (t) => {
+  const github = new FakeGitHub();
+  const cwd = tempDir(t);
+  file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
+  github.report(github.issue(), "waiting");
+  github.comment(github.issues[0], "alex", "The dark one.", "2026-03-10T11:30:00Z");
+  assert.match((await run(github, ["hook"], { cwd })).out, /1 open task for you, 1 answered\. Type/);
+});
+
+test("someone who sent a task to themselves can answer their own question", async (t) => {
+  const github = new FakeGitHub();
+  const cwd = tempDir(t);
+  github.report(github.issue({ from: "sam" }), "waiting");
+  github.comment(github.issues[0], "sam", "Go ahead.", "2026-03-10T11:30:00Z");
+  assert.match((await run(github, ["list"], { cwd })).out, /#1 \[answered\]/);
+});
+
+test("reply is for the team, on real tasks", async (t) => {
+  const github = new FakeGitHub({ viewer: "kim" });
+  const cwd = tempDir(t);
+  file(cwd, "a.md", "x");
+  github.issue(); github.issue({ from: "mallory" }); github.issue({ labels: ["bug"] });
+  assert.match((await run(github, ["reply", "1", "--file", "a.md", "--dry-run"], { cwd })).out, /nothing was posted[^]*@sam @alex \*\*Kim replied/);
+  for (const [argv, pattern] of [[["2", "--file", "a.md"], /outside the team/], [["3", "--file", "a.md"], /doesn't have the for-agent label/], [["1"], /Usage/], [["--file", "a.md"], /Usage/]]) {
+    const { code, err } = await run(github, ["reply", ...argv], { cwd });
+    assert.equal(code, 1);
+    assert.match(err, pattern);
+  }
+  assert.equal(github.writes().length, 0);
+});
+
+test("nothing that looks like a key is posted, and the message doesn't repeat it", async (t) => {
+  const github = new FakeGitHub();
+  const cwd = tempDir(t);
+  github.issue();
+  const key = `ghp_${"a1B2".repeat(9)}`;
+  file(cwd, "leak.md", `All done.\nI used ${key} to push.`); file(cwd, "ok.md", "x");
+  for (const argv of [["send", "--to", "kim", "--title", "T", "--file", "leak.md"], ["report", "1", "--state", "done", "--file", "leak.md"], ["reply", "1", "--file", "leak.md"], ["send", "--to", "kim", "--title", key, "--file", "ok.md"]]) {
+    const { code, out, err } = await run(github, argv, { cwd });
+    assert.equal(code, 1);
+    assert.match(err, /(Line 2 of leak\.md|Line 1 of the title) looks like it holds a GitHub token\. Nothing was sent/);
+    assert.ok(!`${out}${err}`.includes(key));
+  }
+  assert.equal(github.writes().length, 0);
 });
