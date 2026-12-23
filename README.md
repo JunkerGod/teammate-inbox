@@ -131,7 +131,7 @@ of limits, and for how to report a problem privately.
 - The notice and the skills are for Claude Code. The commands work from any terminal, and other agents can follow the
   protocol, but nothing is built in for them yet.
 - You hear about a task when you next start a session, not the moment it's sent.
-- The start-of-session check asks GitHub three questions, which adds a second or two. If GitHub is slow or you're
+- The start-of-session check asks GitHub three questions, which adds about two seconds. If GitHub is slow or you're
   offline, it gives up quietly.
 - Tasks are issues, so everyone who can read the repo can read them. In a public repo, that's everyone.
 - It works on one repo at a time, and only on GitHub.
