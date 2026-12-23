@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getIssues, open } from "../github.mjs";
-import { ignoredLine, people, titleOf, toJson } from "../show.mjs";
+import { editedNote, ignoredLine, people, titleOf, toJson } from "../show.mjs";
 import { toTasks } from "../tasks.mjs";
 import { quote, when } from "../text.mjs";
 
@@ -25,17 +25,18 @@ export function status({ gh, git, print, now }, { values }) {
   const { repo, config, me } = open(gh);
   const iso = (/** @type {number} */ ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
   const weekAgo = iso(now().getTime() - 7 * DAY);
+  const seenFile = path.join(git.commonDir(), "teammate-inbox-seen.json");
+  const seen = readSeen(seenFile);
+  const since = seen ?? iso(now().getTime() - 3 * DAY);
   const { tasks: loaded, ignoredIssues } = toTasks(config, [
     ...getIssues(gh, repo, { label: config.label, state: "OPEN" }),
-    ...getIssues(gh, repo, { label: config.label, state: "CLOSED", since: values.all ? undefined : weekAgo }),
+    ...getIssues(gh, repo, { label: config.label, state: "CLOSED", since: values.all ? undefined : [weekAgo, since].sort()[0] }),
   ]);
   const tasks = loaded.filter((t) => values.all || t.open || (t.closedAt ?? "") >= weekAgo);
   const ignoredComments = tasks.reduce((n, t) => n + t.ignoredComments, 0);
 
-  const seenFile = path.join(git.commonDir(), "teammate-inbox-seen.json");
-  const seen = readSeen(seenFile);
-  const since = seen ?? iso(now().getTime() - 3 * DAY);
-  const news = tasks.flatMap((task) => task.comments.filter((c) => c.marker && c.createdAt > since).map((comment) => ({ task, comment })))
+  // News comes from every loaded task, so a report on a task closed long ago still shows once.
+  const news = loaded.flatMap((task) => task.comments.filter((c) => c.marker && c.createdAt > since).map((comment) => ({ task, comment })))
     .sort((a, b) => a.comment.createdAt.localeCompare(b.comment.createdAt));
 
   if (values.json) {
@@ -54,7 +55,7 @@ export function status({ gh, git, print, now }, { values }) {
   print(news.length ? `\nNew since ${sinceText}:` : `\nNothing new since ${sinceText}.`);
   for (const { task, comment } of news) {
     const kind = comment.marker?.type === "report" ? `Report: ${comment.marker.state}` : "Started";
-    print(`\n--- #${task.number} ${titleOf(task)}. ${kind}, by ${comment.author.name}, ${when(comment.createdAt)}\n${quote(comment.body)}`);
+    print(`\n--- #${task.number} ${titleOf(task)}. ${kind}, by ${comment.author.name}, ${when(comment.createdAt)}${editedNote(comment)}\n${quote(comment.body)}`);
   }
   const ignored = ignoredLine(ignoredIssues, ignoredComments);
   if (ignored) print(`\n${ignored}`);

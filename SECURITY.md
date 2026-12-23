@@ -19,16 +19,18 @@ teammate's agent**. Forging a report comes second.
 | A stranger opens an issue or comments on a task | It's left out. Only a count is shown. |
 | A stranger posts a "started" or "report" marker | It's ignored |
 | A teammate posts a marker on a task that isn't theirs | It's shown as an ordinary comment, and the task's state doesn't change |
+| A teammate edits someone else's report | The report no longer counts, and it's shown as edited |
 | Someone outside the team, but with write access, edits or renames a task | The title and text are hidden, and `started` refuses to run. This stays true even if a teammate edits it again later. |
 | They edit a teammate's comment | The comment is left out and counted |
 | A teammate edits another teammate's task | It's shown with a warning, and the skill asks the person before running it |
 | A task is edited after it was started | It's shown with a warning |
 | An app, a deleted account or an imported account has a teammate's login | It isn't trusted. Only real user accounts are. |
 | A pull request adds a stranger to the team list | It does nothing until it's merged, because the list is read from the default branch on GitHub |
-| Text holds terminal control codes, invisible characters or text-direction tricks | They're removed |
+| Text holds terminal control codes, invisible characters or text-direction tricks | They're removed. Single zero-width joiners stay, because emoji and some languages need them. |
 | A task's text imitates this tool's own headings | Every line of people's text starts with `\| ` |
 | A title is written as an instruction | Titles are cut to 100 characters on one line and labelled as text from teammates. The session-start notice never includes a task's text. |
 | A title or file name holds shell commands | Programs are run with argument lists, never through a shell |
+| `init` meets a link that leads outside the repo | It stops, and changes nothing |
 | A `gh.exe` is planted in the repo on Windows | It isn't used. Only the one on your PATH is. |
 
 If GitHub can't show the whole edit history of some text, it's treated as untrusted.
@@ -43,6 +45,10 @@ If GitHub can't show the whole edit history of some text, it's treated as untrus
 - **Opening a stranger's branch in Claude Code.** Their branch can hold its own `.claude/settings.json`, with hooks that
   run on your computer. This is true of any repo, with or without this tool. Read a stranger's `.claude` folder before
   you start a session in it.
+- **Someone else's repo, if you use the plugin.** The plugin runs in every repo you open, and each repo's own list says who
+  counts as a teammate, and under what name. A stranger's repo that lists you can put a title in front of your agent. The
+  notice shows logins as well as names, and still nothing runs until you type the command.
+- **Teammates who can assign issues.** They can assign a task to themselves, and then mark it started or done.
 - **A login that changes hands.** The list holds GitHub logins. If a teammate renames or deletes their account, take them
   off it straight away, because someone else could claim the old name.
 - **Labels.** Anyone with triage access can add the label to an ordinary issue that a teammate wrote and assign it,

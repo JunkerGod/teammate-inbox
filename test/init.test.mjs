@@ -19,7 +19,7 @@ test("sets up a new repo, adds the person running it, and does nothing the secon
   assert.deepEqual(github.labels, ["for-agent"]);
   const skill = read(cwd, ".claude/skills/complete-tasks/SKILL.md");
   assert.match(skill, /disable-model-invocation: true/);
-  assert.match(skill, /\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/teammate-inbox\/cli\.mjs" list/);
+  assert.match(skill, /\$\{CLAUDE_SKILL_DIR\}\/\.\.\/\.\.\/teammate-inbox\/cli\.mjs" list/);
   assert.doesNotMatch(skill, /PLUGIN_ROOT/);
 
   const before = snapshot(cwd);
@@ -44,12 +44,13 @@ test("keeps everything in an existing settings file", async (t) => {
   assert.deepEqual(after, mine);
 });
 
-test("updates an old copy of the hook and tool in place, and keeps config changes", async (t) => {
+test("updates the tool, and leaves a hook someone changed and the config alone", async (t) => {
   const github = new FakeGitHub();
   const cwd = tempDir(t);
   await run(github, YES, { cwd });
   const settings = JSON.parse(read(cwd, ".claude/settings.json"));
-  settings.hooks.SessionStart[0].hooks[0] = { type: "command", command: 'node "$CLAUDE_PROJECT_DIR/.claude/teammate-inbox/cli.mjs" hook' };
+  const custom = { type: "command", command: './setup.sh && node "$CLAUDE_PROJECT_DIR/.claude/teammate-inbox/cli.mjs" hook', timeout: 5 };
+  settings.hooks.SessionStart[0].hooks[0] = custom;
   file(cwd, ".claude/settings.json", JSON.stringify(settings));
   file(cwd, ".claude/teammate-inbox/src/old.mjs", "// from an older version");
   file(cwd, ".claude/teammate-inbox/cli.mjs", "// old");
@@ -59,7 +60,7 @@ test("updates an old copy of the hook and tool in place, and keeps config change
   assert.equal(fs.existsSync(path.join(cwd, ".claude/teammate-inbox/src/old.mjs")), false);
   const hooks = JSON.parse(read(cwd, ".claude/settings.json")).hooks.SessionStart;
   assert.equal(hooks.length, 1);
-  assert.deepEqual(hooks[0].hooks[0].args, ["${CLAUDE_PROJECT_DIR}/.claude/teammate-inbox/cli.mjs", "hook"]);
+  assert.deepEqual(hooks[0].hooks, [custom]);
   assert.deepEqual(JSON.parse(read(cwd, ".teammate-inbox.json")), { version: 1, label: "work", team: { sam: "Sam", alex: "A", new: "New" } });
   assert.ok(github.labels.includes("work"));
 });
@@ -81,6 +82,7 @@ test("asks first, and changes nothing without a yes", async (t) => {
 test("stops before changing anything it can't safely change", async (t) => {
   for (const [name, text, pattern] of [
     [".claude/settings.json", "{ // comment\n}", /isn't valid JSON/], [".claude/settings.json", '{"hooks":{"SessionStart":{}}}', /shape/], [".claude/settings.json", "[]", /shape/],
+    [".claude/settings.json", '{"a":1,"a":2}', /repeated key[^]*SessionStart/], [".claude/settings.json", '{"n":12345678901234567890}', /unusual number/],
     [".claude/skills/check-status/SKILL.md", "---\nname: check-status\n---\nmine", /isn't from teammate-inbox/], [".teammate-inbox.json", '{"version":1}', /at least one person/],
   ]) {
     const cwd = tempDir(t);
@@ -91,6 +93,42 @@ test("stops before changing anything it can't safely change", async (t) => {
     assert.match(err, pattern);
     assert.deepEqual(snapshot(cwd), before);
   }
+});
+
+test("never goes through a link, so it can't touch files outside the repo", { skip: process.platform === "win32" }, async (t) => {
+  for (const link of [".claude", ".claude/teammate-inbox", ".claude/skills", ".claude/settings.json", ".teammate-inbox.json"]) {
+    const outside = tempDir(t), cwd = tempDir(t);
+    file(outside, "thesis.txt", "keep me");
+    const target = link.endsWith(".json") ? path.join(outside, "missing.json") : outside;
+    fs.mkdirSync(path.dirname(path.join(cwd, link)), { recursive: true });
+    fs.symlinkSync(target, path.join(cwd, link));
+    const { code, err } = await run(new FakeGitHub(), YES, { cwd });
+    assert.equal(code, 1);
+    assert.match(err, /is a link to [^]*Nothing was changed/);
+    assert.deepEqual(fs.readdirSync(outside), ["thesis.txt"]);
+  }
+});
+
+test("checks new logins on GitHub", async (t) => {
+  for (const member of ["nobody", "acme"]) {
+    const cwd = tempDir(t);
+    assert.match((await run(new FakeGitHub(), ["init", "--yes", "--member", member], { cwd })).err, /no person called/);
+    assert.deepEqual(snapshot(cwd), {});
+  }
+});
+
+test("explains when it can't write, and carries on when run again", async (t) => {
+  const github = new FakeGitHub(), cwd = tempDir(t);
+  file(cwd, ".claude/skills", "a file where a folder should be");
+  assert.match((await run(github, YES, { cwd })).err, /skills isn't a folder\. Nothing was changed/);
+  fs.rmSync(path.join(cwd, ".claude/skills"));
+  if (process.platform !== "win32" && process.getuid() !== 0) {
+    fs.mkdirSync(path.join(cwd, ".claude/skills"), { mode: 0o555 });
+    assert.match((await run(github, YES, { cwd })).err, /Couldn't write \.claude\/skills[^]*EACCES[^]*run init again/);
+    fs.chmodSync(path.join(cwd, ".claude/skills"), 0o755);
+  }
+  assert.equal((await run(github, YES, { cwd })).code, 0);
+  assert.match((await run(github, YES, { cwd })).out, /Already set up/);
 });
 
 test("warns when git ignores the files", async (t) => {

@@ -36,17 +36,21 @@ export function hook({ gh, cwd, print }, { values }) {
     // No config here means this repo doesn't use the inbox. The plugin runs in every repo, so check before calling GitHub.
     const root = findRoot(cwd);
     if (!root) return;
-    if (values.plugin && repoHasHook(root)) return; // init already set up a hook, so don't say everything twice
+    // init may have set up a hook too, so don't say everything twice. Claude Code only runs that one in the repo's top folder.
+    if (values.plugin && path.resolve(cwd) === root && repoHasHook(root)) return;
 
     const { repo, config, me } = open(gh);
-    const { tasks } = toTasks(config, getIssues(gh, repo, { label: config.label, state: "OPEN" }));
+    const issues = getIssues(gh, repo, { label: config.label, state: "OPEN", firstCommentsOnly: true });
+    // Strangers can add any number of comments in a public repo. Reading them all here could hold up the session.
+    const unread = new Set(issues.filter((i) => i.comments.pageInfo.hasNextPage).map((i) => i.number));
+    const { tasks } = toTasks(config, issues);
     const mine = tasks.filter((t) => isFor(t, me));
     if (!mine.length) return;
 
     const command = values.plugin ? "/teammate-inbox:complete-tasks" : "/complete-tasks";
-    const lines = mine.slice(0, MOST).map((t) => `- #${t.number} [${t.status}] from ${t.sender.name}: ${titleOf(t)}`);
+    const lines = mine.slice(0, MOST).map((t) => `- #${t.number} [${unread.has(t.number) ? "state not checked, it has many comments" : t.status}] from ${t.sender.name} (${t.sender.login}): ${titleOf(t)}`);
     if (mine.length > MOST) lines.push(`- and ${mine.length - MOST} more`);
-    const fresh = mine.filter((t) => t.status === "not started").length;
+    const fresh = mine.filter((t) => t.status === "not started" && !unread.has(t.number)).length;
     print(JSON.stringify({
       systemMessage: `teammate-inbox: ${count(mine.length, "open task")} for you${fresh ? `, ${fresh} not started` : ""}. Type ${command} to run ${mine.length === 1 ? "it" : "them"}.`,
       hookSpecificOutput: {

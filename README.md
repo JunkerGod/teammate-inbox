@@ -41,7 +41,8 @@ New since your last check (newest seen: 2026-03-10 18:30):
 ## Install
 
 You need [Node 22 or later](https://nodejs.org), the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`),
-and a GitHub repo where everyone can label and assign issues (triage or write access).
+[Claude Code](https://code.claude.com) 2.1.139 or later, and a GitHub repo where everyone can label and assign issues
+(triage or write access).
 
 **One person sets up the repo:**
 
@@ -49,8 +50,9 @@ and a GitHub repo where everyone can label and assign issues (triage or write ac
 npx teammate-inbox@latest init --member sam=Sam --member kim="Kim Lee"
 ```
 
-Each `--member` is a GitHub login and the name to show. You're added automatically. It lists every change and asks
-before making any. Then commit the files it names and merge them into your default branch.
+Each `--member` is a GitHub login and the name to show. You're added automatically under your login. To choose your name,
+add yourself as well. `init` checks each login exists on GitHub, lists every change and asks before making any. Then
+commit the files it names and merge them into your default branch.
 
 **Everyone else** pulls. There's nothing for them to install apart from Node and `gh`. To check a setup:
 
@@ -59,7 +61,8 @@ npx teammate-inbox@latest doctor
 ```
 
 `init` copies the tool into `.claude/teammate-inbox/`, so your team runs the version you reviewed, and nothing is
-downloaded when a session starts. To update it, run `init` again and commit the result.
+downloaded when a session starts. To update it, run `init` again and commit the result. To remove someone, delete their
+line from `.teammate-inbox.json` and merge that.
 
 ### As a Claude Code plugin instead
 
@@ -71,7 +74,8 @@ claude plugin install teammate-inbox@teammate-inbox
 ```
 
 The skills are then `/teammate-inbox:complete-tasks` and `/teammate-inbox:check-status`. Your repo still needs a
-`.teammate-inbox.json` on its default branch, and the label on GitHub. You can make both by hand:
+`.teammate-inbox.json` on its default branch, and the label on GitHub. Make the file by hand, and the label with
+`gh label create for-agent`:
 
 ```json
 {
@@ -118,7 +122,8 @@ A task becomes a prompt for someone's agent, so whose words get through matters.
   what they said.
 - **Edits are checked.** If anyone outside the team ever edited or renamed a task, its text is hidden. If a teammate
   other than the sender edited it, you get a warning.
-- **Reports can't be forged.** Only the person a task is assigned to can mark it started or done.
+- **Strangers can't forge a report.** Only the person a task is assigned to can mark it started or done, and only in a
+  comment nobody else has edited.
 - **Nothing starts by itself.** Claude Code won't let the agent start `/complete-tasks`. A person has to type it.
 - **The team list decides who is trusted.** Anyone in it can send work to your agents, so review every change to
   `.teammate-inbox.json` as carefully as you'd review giving someone write access.
@@ -131,8 +136,10 @@ of limits, and for how to report a problem privately.
 - The notice and the skills are for Claude Code. The commands work from any terminal, and other agents can follow the
   protocol, but nothing is built in for them yet.
 - You hear about a task when you next start a session, not the moment it's sent.
-- The start-of-session check asks GitHub three questions, which adds about two seconds. If GitHub is slow or you're
-  offline, it gives up quietly.
+- The start-of-session check usually adds about two seconds. If GitHub is slow or you're offline, it gives up quietly
+  after eight.
+- Claude Code only runs a repo's own hooks when you start it in the repo's top folder. Start it in a subfolder and you
+  won't see the notice, though `/complete-tasks` still works. The plugin shows the notice in both.
 - Tasks are issues, so everyone who can read the repo can read them. In a public repo, that's everyone.
 - It works on one repo at a time, and only on GitHub.
 

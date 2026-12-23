@@ -8,6 +8,8 @@ import { clean, oneLine } from "../text.mjs";
 
 const SKILLS = ["complete-tasks", "check-status"];
 const PLUGIN_CLI = "${CLAUDE_PLUGIN_ROOT}/cli.mjs";
+// Found from the skill, not from the project folder, which is wrong when Claude Code starts in a subfolder.
+const SKILL_CLI = "${CLAUDE_SKILL_DIR}/../../teammate-inbox/cli.mjs";
 const SKILL_MARK = "installed-by: teammate-inbox";
 
 /** @typedef {{ file: string, action: "create" | "update" | "remove", text: string | null, note?: string }} Change */
@@ -20,6 +22,45 @@ function read(file) {
     if (/** @type {any} */ (error).code === "ENOENT") return null;
     throw new UserError(`Couldn't read ${file}: ${/** @type {any} */ (error).code}.`);
   }
+}
+
+/**
+ * Refuses to go through a link, which could lead to files outside the repo, or over something of the wrong kind.
+ * @param {string} root
+ * @param {string} file
+ */
+function checkPath(root, file) {
+  let target = root;
+  const parts = file.split("/");
+  for (const [i, part] of parts.entries()) {
+    target = path.join(target, part);
+    const info = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (!info) return;
+    if (info.isSymbolicLink()) {
+      throw new UserError(`${path.relative(root, target)} is a link to ${clean(fs.readlinkSync(target))}. Nothing was changed.`, "init only writes real files inside the repo. Replace the link, or use the teammate-inbox plugin instead.");
+    }
+    if (i < parts.length - 1 ? !info.isDirectory() : !info.isFile()) {
+      throw new UserError(`${path.relative(root, target)} isn't a ${i < parts.length - 1 ? "folder" : "file"}. Nothing was changed.`, "Move or rename it, then run init again.");
+    }
+  }
+}
+
+/**
+ * Looks each new person up on GitHub, because a mistyped login could trust a stranger.
+ * @param {import("../gh.mjs").Gh} gh
+ * @param {import("../config.mjs").Member[]} members
+ */
+function checkMembers(gh, members) {
+  return members.map((m) => {
+    let user;
+    try {
+      user = JSON.parse(gh.run(["api", `users/${m.login}`]));
+    } catch (error) {
+      if (!/HTTP 404|Not Found/i.test(/** @type {Error} */ (error).message)) throw error;
+    }
+    if (user?.type !== "User") throw new UserError(`There's no person called ${m.login} on GitHub.`, "Check the spelling. It's the name in the address of their profile page.");
+    return { login: String(user.login), name: m.name };
+  });
 }
 
 /** @param {string | null} text */
@@ -64,7 +105,7 @@ function toolFiles(packageRoot) {
 function skillFiles(packageRoot) {
   return SKILLS.map((name) => ({
     file: `.claude/skills/${name}/SKILL.md`,
-    text: fs.readFileSync(path.join(packageRoot, "skills", name, "SKILL.md"), "utf8").replaceAll(PLUGIN_CLI, `\${CLAUDE_PROJECT_DIR}/${TOOL_DIR}/cli.mjs`),
+    text: fs.readFileSync(path.join(packageRoot, "skills", name, "SKILL.md"), "utf8").replaceAll(PLUGIN_CLI, SKILL_CLI),
   }));
 }
 
@@ -73,6 +114,10 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
   if (!fs.existsSync(path.join(packageRoot, "skills"))) throw new UserError("This copy of the tool can't run init.", "Run: npx teammate-inbox@latest init");
   const root = git.root();
   const repo = getRepo(gh);
+  const tool = toolFiles(packageRoot);
+  const skills = skillFiles(packageRoot);
+  const files = [CONFIG_FILE, SETTINGS_FILE, ...tool.map((f) => f.file), ...skills.map((f) => f.file)];
+  for (const file of files) checkPath(root, file);
   const oldConfig = read(path.join(root, CONFIG_FILE));
 
   /** @type {import("../config.mjs").Config} */
@@ -85,6 +130,7 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
     }
     if (!members.some((m) => m.login.toLowerCase() === repo.viewer.toLowerCase())) members.unshift({ login: repo.viewer, name: repo.viewer });
   }
+  members = checkMembers(gh, members.filter((m) => config.team.get(m.login.toLowerCase())?.name !== m.name));
   for (const m of members) config.team.set(m.login.toLowerCase(), m);
 
   /** @type {Change[]} */
@@ -95,13 +141,12 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
   };
 
   if (oldConfig === null || members.length) add(CONFIG_FILE, formatConfig(config), formatConfig(config));
-  const tool = toolFiles(packageRoot);
   for (const { file, text } of tool) add(file, text);
   for (const name of filesIn(path.join(root, TOOL_DIR))) {
     const file = `${TOOL_DIR}/${name}`;
     if (!tool.some((t) => t.file === file)) changes.push({ file, text: null, action: "remove", note: "not part of this version" });
   }
-  for (const { file, text } of skillFiles(packageRoot)) {
+  for (const { file, text } of skills) {
     const old = read(path.join(root, file));
     if (old !== null && !old.includes(SKILL_MARK)) {
       throw new UserError(`${file} already exists and isn't from teammate-inbox. Nothing was changed.`, "Rename that skill, or use the teammate-inbox plugin instead, where the names can't clash.");
@@ -125,8 +170,8 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
     print(`  ${c.action}  ${c.file}`);
     if (c.note) print(clean(c.note).trimEnd().split("\n").map((line) => `          ${line}`).join("\n"));
   }
-  const ignored = git.ignored([CONFIG_FILE, SETTINGS_FILE, `${TOOL_DIR}/cli.mjs`, ...SKILLS.map((s) => `.claude/skills/${s}/SKILL.md`)]);
-  if (ignored.length) print(`\nWarning: git ignores ${ignored.join(", ")}, so teammates won't get ${ignored.length === 1 ? "it" : "them"}. Change .gitignore, or add with git add -f.`);
+  const ignored = git.ignored(files);
+  if (ignored.length) print(`\nWarning: git ignores ${ignored.slice(0, 3).join(", ")}${ignored.length > 3 ? ` and ${ignored.length - 3} more` : ""}, so teammates won't get ${ignored.length === 1 ? "it" : "them"}. Change .gitignore, or add with git add -f.`);
 
   if (values["dry-run"]) {
     print("\nDry run: nothing was changed.");
@@ -140,15 +185,16 @@ export async function init({ gh, git, print, ask, packageRoot }, { values }) {
     }
   }
 
-  for (const { file, text } of changes) {
+  changes.forEach(({ file, text }, done) => {
     const target = path.join(root, file);
-    if (text === null) {
-      fs.rmSync(target);
-      continue;
+    try {
+      if (text === null) return fs.rmSync(target);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, text);
+    } catch (error) {
+      throw new UserError(`Couldn't write ${file}: ${/** @type {any} */ (error).code ?? "unknown error"}. ${done} of ${changes.length} files were done before that.`, "Check you can write to that folder, then run init again. It carries on from where it stopped.");
     }
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, text);
-  }
+  });
   if (needsLabel) {
     try {
       gh.run(["label", "create", config.label, "--repo", repo.fullName, "--description=A task for a teammate's coding agent", "--color=5319E7"]);

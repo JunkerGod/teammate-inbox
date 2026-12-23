@@ -1,10 +1,16 @@
 // How tasks look when printed or sent as JSON. All text from GitHub is cleaned here.
-import { clean, count, oneLine } from "./text.mjs";
+import { clean, count, oneLine, when } from "./text.mjs";
 
 /** @typedef {import("./tasks.mjs").Task} Task */
 
 /** @param {Task} task */
 export const titleOf = (task) => (task.withheld ? `(title hidden: ${task.withheld})` : `"${oneLine(/** @type {string} */ (task.title))}"`);
+
+/** @param {import("./tasks.mjs").Comment} comment */
+export function editedNote(comment) {
+  const last = comment.edits.at(-1);
+  return last ? ` (edited by ${last.by}, ${when(last.at)})` : "";
+}
 
 /** @param {Task} task */
 export const people = (task) => task.assignees.map((m) => m.name).join(" and ") || "nobody on the team";

@@ -28,6 +28,6 @@ export function resolveProgram(name, { platform = process.platform, env = proces
  */
 export function run(name, args, { cwd, input, timeout = 60_000, env = process.env }) {
   return execFileSync(resolveProgram(name, { env }), args, {
-    cwd, input, timeout, env, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, windowsHide: true,
+    cwd, input, timeout, env, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024, windowsHide: true,
   });
 }

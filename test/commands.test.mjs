@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { main } from "../src/main.mjs";
 import { CONFIG, FakeGitHub, file, run, tempDir } from "./helpers/fake.mjs";
 
 test("send creates a labelled, assigned issue, and passes odd titles through untouched", async (t) => {
@@ -155,7 +156,7 @@ test("the hook tells the person and the agent, without the task's text", async (
   const { out } = await run(github, ["hook"], { cwd });
   const parsed = JSON.parse(out);
   assert.equal(parsed.systemMessage, "teammate-inbox: 2 open tasks for you, 1 not started. Type /complete-tasks to run them.");
-  assert.match(parsed.hookSpecificOutput.additionalContext, /#1 \[not started\] from Alex: "Fix the footer"\n- #2 \[running\]/);
+  assert.match(parsed.hookSpecificOutput.additionalContext, /#1 \[not started\] from Alex \(alex\): "Fix the footer"\n- #2 \[running\]/);
   assert.doesNotMatch(out, /SECRET|x{101}/);
   for (let i = 0; i < 20; i++) github.issue();
   assert.match((await run(github, ["hook"], { cwd })).out, /and 12 more/);
@@ -178,6 +179,27 @@ test("the hook stays silent, with exit code 0, whatever goes wrong", async (t) =
   await quiet(new FakeGitHub({ config: "{broken" }));
 });
 
+test("a stranger's flood of comments can't slow the hook or fake a state", async (t) => {
+  const github = new FakeGitHub();
+  const cwd = tempDir(t);
+  file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
+  const issue = github.issue();
+  for (let i = 0; i < 50; i++) github.comment(issue, "mallory", "EVIL");
+  const { out } = await run(github, ["hook"], { cwd });
+  assert.match(out, /1 open task for you\. Type[^]*state not checked, it has many comments/);
+  assert.equal(github.calls.length, 3);
+});
+
+test("a report on a task closed long ago still shows once", async (t) => {
+  const github = new FakeGitHub({ viewer: "alex" });
+  const cwd = tempDir(t);
+  file(cwd, ".git/teammate-inbox-seen.json", '{"at":"2026-02-01T00:00:00Z"}');
+  github.report(github.issue({ title: "Old", state: "CLOSED", closedAt: "2026-02-20T00:00:00Z" }), "done", "sam", "2026-02-20T00:00:00Z", "Old report");
+  github.report(github.issue({ title: "New" }), "waiting");
+  assert.match((await run(github, ["status"], { cwd })).out, /New since[^]*Old report[^]*Footer fixed/);
+  assert.match((await run(github, ["status"], { cwd })).out, /Nothing new/);
+});
+
 test("the plugin's hook is silent when init already added one", async (t) => {
   const github = new FakeGitHub();
   github.issue();
@@ -185,6 +207,10 @@ test("the plugin's hook is silent when init already added one", async (t) => {
   assert.equal((await run(github, ["init", "--yes", "--member", "alex=Alex"], { cwd })).code, 0);
   assert.equal((await run(github, ["hook", "--plugin"], { cwd })).out, "");
   assert.notEqual((await run(github, ["hook"], { cwd })).out, "");
+  // Claude Code doesn't run the repo's own hook from a subfolder, so there the plugin must speak.
+  fs.mkdirSync(path.join(cwd, "sub"));
+  const sub = await main(["hook", "--plugin"], { cwd: path.join(cwd, "sub"), gh: github, print: (s) => assert.match(s, /1 open task/) });
+  assert.equal(sub, 0);
 });
 
 test("someone who isn't on the team is told how to join", async (t) => {
@@ -209,7 +235,7 @@ test("doctor passes on a good setup and explains a bad one", async (t) => {
   Object.assign(github, { configText: JSON.stringify(CONFIG), canWrite: false });
   assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}Repo access[^]*triage or write/);
   Object.assign(github, { canWrite: true });
-  assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}Label[^]*Fix:/);
+  assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}Label[^]*Fix: Run: gh label create "for-agent"/);
   github.failOn = () => true;
   assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}GitHub CLI[^]*skip {2}Signed in/);
 });

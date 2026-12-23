@@ -52,6 +52,18 @@ test("markers forged by a stranger, or by a teammate the task isn't for, change 
   }
 });
 
+test("a report another teammate edited doesn't count, but one its author edited does", async (t) => {
+  for (const [editor, state] of [["kim", "not started"], ["sam", "waiting"]]) {
+    const github = new FakeGitHub();
+    github.comment(github.issue(), "sam", "<!-- teammate-inbox:report state=waiting -->\nx", undefined, [[editor, "2026-03-10T10:30:00Z"]]);
+    const cwd = tempDir(t);
+    const { out } = await run(github, ["status"], { cwd });
+    assert.match(out, new RegExp(`#1 \\[${state}\\]`));
+    if (editor === "sam") assert.match(out, /by Sam, [^\n]* \(edited by Sam/);
+    else assert.match((await run(github, ["list"], { cwd })).out, /Comment, by Sam, [^\n]* \(edited by Kim/);
+  }
+});
+
 test("a marker only counts at the very start of a comment", async (t) => {
   const github = new FakeGitHub();
   const issue = github.issue();

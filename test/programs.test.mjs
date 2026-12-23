@@ -31,6 +31,23 @@ test("without gh, commands explain and the hook stays silent", (t) => {
   assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, "", ""]);
 });
 
+test("the hook stays silent when some of the tool is missing", (t) => {
+  const cwd = tempDir(t);
+  fs.copyFileSync(CLI, path.join(cwd, "cli.mjs"));
+  const hook = spawnSync(process.execPath, [path.join(cwd, "cli.mjs"), "hook"], { cwd, encoding: "utf8" });
+  assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, "", ""]);
+  assert.notEqual(spawnSync(process.execPath, [path.join(cwd, "cli.mjs"), "list"], { cwd }).status, 0);
+});
+
+test("a hanging gh can't hold the hook past its time budget", { skip: windows, timeout: 15_000 }, (t) => {
+  const cwd = tempDir(t);
+  file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
+  const from = Date.now();
+  const hook = start(["hook"], { cwd, dirs: [standIn(cwd, "setTimeout(() => {}, 60000);")] });
+  assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, "", ""]);
+  assert.ok(Date.now() - from < 11_000);
+});
+
 test("offline or signed out, commands explain and the hook stays silent", { skip: windows }, (t) => {
   for (const [message, pattern] of [["error connecting to api.github.com", /Couldn't reach GitHub/], ["To get started with GitHub CLI, please run:  gh auth login", /isn't signed in/]]) {
     const cwd = tempDir(t);

@@ -62,6 +62,11 @@ export class FakeGitHub {
     if (this.failOn?.(args)) throw new UserError("Couldn't reach GitHub.", "Check your connection and try again.");
     if (args[0] === "--version") return "gh version 2.0.0 (test)\n";
     if (args[0] === "api" && args[1] === "user") return `${this.viewer}\n`;
+    if (args[0] === "api" && args[1].startsWith("users/")) {
+      const login = args[1].slice(6);
+      if (login === "nobody") throw new UserError("GitHub said: gh: Not Found (HTTP 404)");
+      return JSON.stringify({ login: login.toLowerCase(), type: login === "acme" ? "Organization" : "User" });
+    }
     if (args[0] === "api" && args[1] === "repos/{owner}/{repo}") {
       return JSON.stringify({ owner: { login: "team" }, name: "app", full_name: "team/app", private: !this.isPublic, has_issues: this.hasIssues, default_branch: "main", permissions: { push: this.canWrite } });
     }

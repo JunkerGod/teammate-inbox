@@ -74,7 +74,7 @@ export function doctor({ gh, git, print, nodeVersion }) {
 
   if (repo && config) {
     check("Label", () => {
-      if (!hasLabel(gh, repo, config.label)) throw new UserError(`"${config.label}" doesn't exist in ${repo.fullName}.`, "Run: npx teammate-inbox@latest init");
+      if (!hasLabel(gh, repo, config.label)) throw new UserError(`"${config.label}" doesn't exist in ${repo.fullName}.`, `Run: gh label create "${config.label}"`);
       return [config.label, true];
     });
   } else skip("Label");

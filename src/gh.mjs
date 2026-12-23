@@ -8,13 +8,15 @@ import { clean } from "./text.mjs";
  */
 
 /**
- * @param {{ cwd: string, timeout?: number }} options
+ * @param {{ cwd: string, budget?: number }} options budget is how many milliseconds all the calls may take together.
  * @returns {Gh}
  */
-export function createGh({ cwd, timeout }) {
+export function createGh({ cwd, budget }) {
+  const deadline = budget ? Date.now() + budget : null;
   const env = { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" };
   return {
     run(args, input) {
+      const timeout = deadline === null ? undefined : Math.max(1, deadline - Date.now());
       try {
         return run("gh", args, { cwd, input, timeout, env });
       } catch (error) {

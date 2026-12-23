@@ -93,8 +93,8 @@ export function toTask(config, issue) {
   }
 
   const assignees = issue.assignees.nodes.map((a) => config.team.get(a.login.toLowerCase())).filter((m) => m !== undefined);
-  // Only the person the task is for can say it started or finished.
-  for (const c of comments) if (!assignees.includes(c.author)) c.marker = null;
+  // Only the person the task is for can say it started or finished, and only in words nobody else has changed.
+  for (const c of comments) if (!assignees.includes(c.author) || c.edits.some((e) => e.login !== c.author.login)) c.marker = null;
   const marked = comments.filter((c) => c.marker).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const last = marked.at(-1)?.marker ?? null;
   const startedAt = marked.find((c) => c.marker?.type === "started")?.createdAt ?? null;

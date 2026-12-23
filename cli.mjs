@@ -10,6 +10,11 @@ if (major < 22) {
     process.exitCode = 1;
   }
 } else {
-  const { main } = await import("./src/main.mjs");
-  process.exitCode = await main(process.argv.slice(2));
+  try {
+    const { main } = await import("./src/main.mjs");
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (error) {
+    // For example, a file lost in a half-finished merge.
+    if (!isHook) throw error;
+  }
 }

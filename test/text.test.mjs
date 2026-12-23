@@ -10,7 +10,8 @@ test("removes terminal control characters but keeps the words", () => {
 
 test("removes characters a reader can't see, but keeps emoji and accents", () => {
   assert.equal(clean("a\u202eb\u2066c\u200bd\ufeffe\u{e0041}\u{e0042}f"), "abcdef");
-  assert.equal(clean("👩‍💻 é 你好"), "👩‍💻 é 你好");
+  assert.equal(clean("a\u{e0101}\u3164\u2800\u034f\ufe0f\u115f\u{1d173}\u200d\u200c\u200db"), "ab");
+  for (const text of ["👩‍💻 é 你好", "❤️ 1️⃣", "می\u200cخواهم"]) assert.equal(clean(text), text);
 });
 
 test("flattens and shortens titles", () => {

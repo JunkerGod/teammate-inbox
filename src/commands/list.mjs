@@ -1,5 +1,5 @@
 import { getIssues, open } from "../github.mjs";
-import { ignoredLine, titleOf, toJson } from "../show.mjs";
+import { editedNote, ignoredLine, titleOf, toJson } from "../show.mjs";
 import { isFor, toTasks } from "../tasks.mjs";
 import { quote, when } from "../text.mjs";
 
@@ -26,8 +26,7 @@ export function list({ gh, print }, { values }) {
     }
     for (const c of t.comments) {
       const kind = c.marker ? (c.marker.type === "started" ? "Started" : `Report: ${c.marker.state}`) : "Comment";
-      const edited = c.edits.at(-1);
-      print(`\n--- ${kind}, by ${c.author.name}, ${when(c.createdAt)}${edited ? ` (edited by ${edited.by}, ${when(edited.at)})` : ""}\n${quote(c.body)}`);
+      print(`\n--- ${kind}, by ${c.author.name}, ${when(c.createdAt)}${editedNote(c)}\n${quote(c.body)}`);
     }
   }
   const ignored = ignoredLine(ignoredIssues, ignoredComments);

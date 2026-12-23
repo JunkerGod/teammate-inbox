@@ -133,10 +133,10 @@ function withAllComments(gh, repo, issue) {
  * Every labelled issue in one state, optionally only those updated since a date.
  * @param {Gh} gh
  * @param {Repo} repo
- * @param {{ label: string, state: "OPEN" | "CLOSED", since?: string }} filter
+ * @param {{ label: string, state: "OPEN" | "CLOSED", since?: string, firstCommentsOnly?: boolean }} filter
  * @returns {RawIssue[]}
  */
-export function getIssues(gh, repo, { label, state, since }) {
+export function getIssues(gh, repo, { label, state, since, firstCommentsOnly = false }) {
   /** @type {RawIssue[]} */
   const found = [];
   let after = null;
@@ -144,7 +144,7 @@ export function getIssues(gh, repo, { label, state, since }) {
     /** @type {{ nodes: RawIssue[], pageInfo: { hasNextPage: boolean, endCursor: string | null } }} */
     const page = graphql(gh, QUERIES.issues, { owner: repo.owner, name: repo.name, label, state, after }).repository.issues;
     const wanted = since ? page.nodes.filter((i) => i.updatedAt >= since) : page.nodes;
-    found.push(...wanted.map((i) => withAllComments(gh, repo, i)));
+    found.push(...(firstCommentsOnly ? wanted : wanted.map((i) => withAllComments(gh, repo, i))));
     if (!page.pageInfo.hasNextPage || wanted.length < page.nodes.length) return found;
     after = page.pageInfo.endCursor;
   }

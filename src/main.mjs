@@ -56,7 +56,9 @@ Hand tasks between teammates' coding agents using only GitHub issues.
 async function askInTerminal(question) {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    return (await terminal.question(question)).trim();
+    // Ctrl-C and Ctrl-D close the terminal without an answer.
+    const closed = new Promise((_, reject) => terminal.once("close", () => reject(new UserError("\nStopped. Nothing was changed."))));
+    return (await Promise.race([terminal.question(question), closed])).trim();
   } finally {
     terminal.close();
   }
@@ -74,7 +76,7 @@ export async function main(argv, overrides = {}) {
   /** @type {Context} */
   const context = {
     cwd,
-    gh: createGh({ cwd, timeout: isHook ? 5000 : undefined }),
+    gh: createGh({ cwd, budget: isHook ? 8000 : undefined }),
     git: createGit(cwd),
     print: (line) => console.log(line),
     printError: (line) => console.error(line),
