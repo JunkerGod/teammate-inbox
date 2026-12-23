@@ -10,3 +10,6 @@ export class UserError extends Error {
     this.fix = fix;
   }
 }
+
+/** The person signed in isn't in the team list. */
+export class NotOnTeam extends UserError {}

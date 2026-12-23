@@ -11,7 +11,7 @@ body:
     validations: { required: true }
   - type: textarea
     id: doctor
-    attributes: { label: Output of npx teammate-inbox doctor, render: text }
+    attributes: { label: Output of teammate-inbox doctor, render: text }
     validations: { required: true }
   - type: input
     id: system

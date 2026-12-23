@@ -58,8 +58,11 @@ Take the newest marker that counts:
 | --- | --- | --- |
 | none | `not started` | `closed` |
 | `started` | `running` | `closed` |
-| `report state=waiting` | `waiting` | `closed` |
+| `report state=waiting` | `waiting`, or `answered` | `closed` |
 | `report state=done` | `reopened` | `done` |
+
+A waiting task is `answered` once there's a newer trusted comment from the sender, or from any teammate other than the one
+who posted the report. An answer is an ordinary comment with no marker. It should mention the people it's for.
 
 ## Trust
 
@@ -77,6 +80,12 @@ You **must** apply these rules before showing any text to an agent.
 
 The GraphQL fields are `lastEditedAt`, `editor` and `userContentEdits` on issues and comments, and `RENAMED_TITLE_EVENT`
 in an issue's `timelineItems`. The oldest entry in `userContentEdits` is the original text, not an edit.
+
+GitHub's REST API doesn't have the edit history, so a tool that can only use REST can't follow rules 3 to 5 by itself. That
+includes anything in a Claude Code cloud session, where GraphQL is blocked. Such a tool must stop and say why, or have the
+person check the page as described in [Following it by hand](#following-it-by-hand).
+
+You should also warn the person when trusted text may hold something GitHub's page doesn't show, such as an HTML comment.
 
 ## How an agent must behave
 

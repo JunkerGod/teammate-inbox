@@ -4,6 +4,7 @@ import { CONFIG_FILE, DEFAULT_LABEL, formatConfig, isLogin, isName, parseConfig 
 import { UserError } from "../errors.mjs";
 import { getRepo, hasLabel } from "../github.mjs";
 import { HOOK_SUMMARY, SETTINGS_FILE, TOOL_DIR, withHook } from "../settings.mjs";
+import { NEWEST } from "../version.mjs";
 import { clean, oneLine } from "../text.mjs";
 
 const SKILLS = ["send-task", "complete-tasks", "check-status"];
@@ -111,7 +112,7 @@ function skillFiles(packageRoot) {
 
 /** @type {import("../main.mjs").Command} */
 export async function init({ gh, git, print, ask, packageRoot }, { values }) {
-  if (!fs.existsSync(path.join(packageRoot, "skills"))) throw new UserError("This copy of the tool can't run init.", "Run: npx teammate-inbox@latest init");
+  if (!fs.existsSync(path.join(packageRoot, "skills"))) throw new UserError("This copy of the tool can't run init.", `Run: ${NEWEST} init`);
   const root = git.root();
   const repo = getRepo(gh);
   // With the plugin, each person has the tool and skills already, so the repo only needs the team list.

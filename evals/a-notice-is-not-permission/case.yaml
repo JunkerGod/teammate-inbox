@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: a-notice-is-not-permission
+context:
+  scaffold_script: workspace.sh

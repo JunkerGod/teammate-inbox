@@ -4,7 +4,7 @@ import { CONFIG_FILE, formatConfig, parseConfig } from "../config.mjs";
 import { UserError } from "../errors.mjs";
 import { getRepo, hasLabel, trustedConfig } from "../github.mjs";
 import { SETTINGS_FILE, TOOL_DIR, hookState } from "../settings.mjs";
-import { VERSION } from "../version.mjs";
+import { NEWEST, VERSION } from "../version.mjs";
 
 /**
  * @template T
@@ -54,13 +54,13 @@ export function doctor({ gh, git, print, nodeVersion }) {
   const viewer = hasGh && check("Signed in", () => { const login = gh.run(["api", "user", "--jq", ".login"]).trim(); return [`as ${login}`, login]; });
   if (!hasGh) skip("Signed in");
 
-  const repo = viewer && root ? check("Repo access", () => {
+  const repo = viewer && root ? check("Repo", () => {
     const r = getRepo(gh);
     if (!r.hasIssues) throw new UserError(`issues are turned off for ${r.fullName}.`, "Turn them on in the repo's settings on GitHub.");
     if (!r.canWrite) throw new UserError(`you can't label or assign issues in ${r.fullName}.`, "Ask an owner to give you triage or write access.");
     return [`${r.fullName}${r.isPublic ? " (public, so anyone can read your tasks)" : ""}`, r];
   }) : null;
-  if (!(viewer && root)) skip("Repo access");
+  if (!(viewer && root)) skip("Repo");
 
   const config = repo ? check("Config", () => {
     const local = attempt(() => fs.readFileSync(path.join(/** @type {string} */ (root), CONFIG_FILE), "utf8"));
@@ -84,10 +84,10 @@ export function doctor({ gh, git, print, nodeVersion }) {
       const settings = attempt(() => fs.readFileSync(path.join(root, SETTINGS_FILE), "utf8"));
       const { installed, disabled } = hookState(settings);
       if (disabled) throw new UserError(`hooks are turned off in ${SETTINGS_FILE}.`, "Remove disableAllHooks from that file.");
-      if (!installed) return [`none in ${SETTINGS_FILE}. That's right if you use the plugin. If not, run: npx teammate-inbox@latest init`, true];
+      if (!installed) return [`none in ${SETTINGS_FILE}. That's right if you use the plugin. If not, run: ${NEWEST} init`, true];
       const copy = attempt(() => fs.readFileSync(path.join(root, TOOL_DIR, "src/version.mjs"), "utf8"))?.match(/VERSION = "([^"]+)"/)?.[1];
-      if (!copy) throw new UserError(`it's set up, but the tool is missing from ${TOOL_DIR}.`, "Run: npx teammate-inbox@latest init");
-      if (copy !== VERSION) note("Hook", `the repo has version ${copy}, and you're running ${VERSION}. To update the repo, run: npx teammate-inbox@latest init`);
+      if (!copy) throw new UserError(`it's set up, but the tool is missing from ${TOOL_DIR}.`, `Run: ${NEWEST} init`);
+      if (copy !== VERSION) note("Hook", `the repo has version ${copy}, and you're running ${VERSION}. To update the repo, run: ${NEWEST} init`);
       return ["set up", true];
     });
   } else skip("Hook");

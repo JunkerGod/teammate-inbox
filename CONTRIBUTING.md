@@ -20,8 +20,21 @@ npm run check
 - `src/gh.mjs` is the only file that runs `gh`. Tests swap it for `test/helpers/fake.mjs`, an in-memory GitHub.
 - `src/tasks.mjs` decides who is trusted and what state a task is in. Read `SECURITY.md` before changing it.
 - `src/text.mjs` cleans everything before it's printed.
-- `src/commands/` has one file per command, except that `started` and `report` share `post.mjs`.
+- `src/commands/` has one file per command, except that `started`, `report` and `reply` share `post.mjs`.
 - `docs/protocol.md` describes the format. Code and protocol must agree.
+- `skills/` holds what Claude is told to do. `evals/` checks that it does it.
+
+## Changing a skill
+
+Tests can't tell you how Claude reads a skill, so there are also evals. Each one starts a real Claude Code session in a
+throwaway repo with a made-up GitHub, then checks what it did.
+
+```bash
+npm run evals -- --case refuses-the-risky-parts --runs 1
+```
+
+They use your own Claude plan or API credit, and Claude can run shell commands as you while they run. They need bash. Say in
+your pull request which cases you ran, or that you couldn't. CI doesn't run them.
 
 ## Before you open a pull request
 

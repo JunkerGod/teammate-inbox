@@ -3,9 +3,24 @@
   "displayName": "Teammate Inbox",
   "version": "0.1.0",
   "description": "Hand tasks between teammates' coding agents using only GitHub issues. Unofficial community project.",
-  "author": { "name": "Jagath Kiran" },
+  "author": {
+    "name": "Jagath Kiran"
+  },
   "homepage": "https://github.com/JunkerGod/teammate-inbox",
   "repository": "https://github.com/JunkerGod/teammate-inbox",
   "license": "MIT",
-  "keywords": ["github-issues", "handoff", "teams", "tasks"]
+  "keywords": [
+    "github-issues",
+    "handoff",
+    "teams",
+    "tasks"
+  ],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/JunkerGod/teammate-inbox#readme",
+  "supportUrl": "https://github.com/JunkerGod/teammate-inbox/issues",
+  "network": {
+    "hosts": [
+      "api.github.com"
+    ]
+  }
 }

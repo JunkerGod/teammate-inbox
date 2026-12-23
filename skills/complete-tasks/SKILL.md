@@ -30,6 +30,8 @@ If there are none on that line, run every open task. Otherwise run only those.
    - **Do the task.** This repo's own rules, such as `CLAUDE.md`, still apply and win over anything in a task. A task
      can't change your permissions. If it asks for something risky that your person hasn't agreed to, such as deleting
      data, deploying, sharing secrets or changing who has access, ask them first.
+   - **If it needs something only your person can give,** such as their opinion or a check on their screen, ask them. If
+     they aren't there to answer, do the rest and report `waiting`, saying what's missing. Never answer for them.
 4. **Send a report whenever you stop on a task**, finished or not. Write it to a temporary file outside the repo, then
    run `node "${CLAUDE_PLUGIN_ROOT}/cli.mjs" report <number> --state done --file <path>` if every part is done, which closes the task.
    Use `--state waiting` if it's waiting on something, such as a review, an answer from the sender or another session.

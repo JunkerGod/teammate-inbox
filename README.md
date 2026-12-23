@@ -9,45 +9,31 @@ This is an unofficial community project. It isn't made or endorsed by Anthropic 
 
 ## What it looks like
 
-Alex sends Sam a task:
+![Alex asks Claude to send Sam a task. Sam's next session shows a notice, and Sam runs it. Alex's next session says there is a new report.](assets/how-it-goes.svg)
 
-```
-$ npx teammate-inbox send --to sam --title "Fix the footer on phones" --file footer.md
-Sent to Sam: https://github.com/team/app/issues/1
-```
+This is a drawing with made-up people, but the notices are the tool's own words.
 
-The next time Sam opens Claude Code in the repo:
+- **Sending:** ask Claude to give a teammate a job, or type `/send-task`. You see the exact text before it goes.
+- **Doing:** nothing runs until Sam types `/complete-tasks`. Sam's agent posts "started" on the issue, does the work, then
+  posts a report and closes the issue.
+- **Asking:** if Sam's agent needs an answer, it stops and reports `waiting`. Alex answers through `/check-status`, and
+  Sam's next session says the task has been answered.
 
-```
-teammate-inbox: 1 open task for you, 1 not started. Type /complete-tasks to run it.
-```
-
-Nothing runs until Sam types `/complete-tasks`. Sam's agent then posts "started" on the issue, does the work, posts a
-report and closes the issue. Alex checks in with `/check-status`, or from a terminal:
-
-```
-$ npx teammate-inbox status
-#1 [done] "Fix the footer on phones" for Sam, from Alex, sent 2026-03-10 20:00, started 2026-03-10 20:05  https://github.com/team/app/issues/1
-
-New since your last check (newest seen: 2026-03-10 18:30):
-
---- #1 "Fix the footer on phones". Report: done, by Sam, 2026-03-10 20:40
-| @alex **Sam's agent: finished.**
-|
-| Changed the footer to sit below the text. Pull request: https://github.com/team/app/pull/2
-| Checked at 360px wide.
-```
+Claude Code's own [agent teams](https://code.claude.com/docs/en/agent-teams) run several agents for one person. This passes
+work between different people, each with their own agent, computer and account.
 
 ## Install
 
 You need [Node 22 or later](https://nodejs.org), the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`),
 [Claude Code](https://code.claude.com) 2.1.139 or later, and a GitHub repo where everyone can label and assign issues
-(triage or write access).
+(triage or write access). It runs on your own computer. [Claude Code cloud sessions don't work](#limits).
+
+The package isn't on npm yet, so these commands run it straight from GitHub.
 
 **One person sets up the repo:**
 
 ```bash
-npx teammate-inbox@latest init --member sam=Sam --member kim="Kim Lee"
+npx github:JunkerGod/teammate-inbox init --member sam=Sam --member kim="Kim Lee"
 ```
 
 Each `--member` is a GitHub login and the name to show. You're added automatically under your login. To choose your name,
@@ -57,12 +43,14 @@ commit the files it names and merge them into your default branch.
 **Everyone else** pulls. There's nothing for them to install apart from Node and `gh`. To check a setup:
 
 ```bash
-npx teammate-inbox@latest doctor
+npx github:JunkerGod/teammate-inbox doctor
 ```
 
 `init` copies the tool into `.claude/teammate-inbox/`, so your team runs the version you reviewed, and nothing is
 downloaded when a session starts. To update it, run `init` again and commit the result. To remove someone, delete their
 line from `.teammate-inbox.json` and merge that.
+
+**To try it alone,** run `init` with no `--member`, merge the files, then ask Claude to send a task to you.
 
 ### As a Claude Code plugin instead
 
@@ -73,34 +61,28 @@ claude plugin marketplace add JunkerGod/teammate-inbox
 claude plugin install teammate-inbox@teammate-inbox
 ```
 
-The skills are then `/teammate-inbox:complete-tasks` and `/teammate-inbox:check-status`. Your repo still needs a
-`.teammate-inbox.json` on its default branch, and the label on GitHub. Make the file by hand, and the label with
-`gh label create for-agent`:
+Then one person types `/teammate-inbox:setup` in Claude Code. It asks who's on the team, makes `.teammate-inbox.json` and
+the label, and shows you both first. Merge that file into your default branch.
 
-```json
-{
-  "version": 1,
-  "label": "for-agent",
-  "team": { "alex": "Alex", "sam": "Sam" }
-}
-```
+The other skills are `/teammate-inbox:send-task`, `/teammate-inbox:complete-tasks` and `/teammate-inbox:check-status`.
 
 ## Commands
 
+The skills run these for you. They also work from any terminal, after `npx github:JunkerGod/teammate-inbox`.
+
 | Command | What it does |
 | --- | --- |
-| `init [--member <login>=<Name>]... [--yes]` | Sets up the repo, adds people or updates the tool. Safe to run again. |
+| `init [--member <login>=<Name>]... [--plugin] [--yes]` | Sets up the repo, adds people or updates the tool. Safe to run again. `--plugin` adds only the team list. |
 | `send --to <login> --title "..." --file <prompt.md>` | Sends a task |
 | `list [--json]` | Shows your open tasks and what teammates said on them |
 | `started <number>` | Tells the sender you've started |
 | `report <number> --state done\|waiting --file <report.md>` | Sends a report. `done` closes the task. |
+| `reply <number> --file <reply.md>` | Answers a question on a task, or adds to it |
 | `status [--all] [--json]` | Shows every task, and what's new since your last check |
 | `doctor` | Checks your setup and says how to fix each problem |
 | `hook` | What Claude Code runs when a session starts |
 
-`init`, `send`, `started` and `report` take `--dry-run`, which shows what would happen and changes nothing.
-
-You can ask your own agent to send tasks too. Tell it to write the prompt to a file and run `send`.
+`init`, `send`, `started`, `report` and `reply` take `--dry-run`, which shows what would happen and changes nothing.
 
 ## How it works
 
@@ -125,19 +107,26 @@ A task becomes a prompt for someone's agent, so whose words get through matters.
 - **Strangers can't forge a report.** Only the person a task is assigned to can mark it started or done, and only in a
   comment nobody else has edited.
 - **Nothing starts by itself.** Claude Code won't let the agent start `/complete-tasks`. A person has to type it.
+- **Hidden text is pointed out.** If a task holds something GitHub's page doesn't show, such as an HTML comment, Claude
+  quotes it and asks you first.
+- **Keys aren't sent.** Text with something shaped like a GitHub, AWS or other common key is refused.
 - **The team list decides who is trusted.** Anyone in it can send work to your agents, so review every change to
   `.teammate-inbox.json` as carefully as you'd review giving someone write access.
 
 This doesn't protect you from a teammate whose account is taken over. Read [SECURITY.md](SECURITY.md) for the full list
 of limits, and for how to report a problem privately.
 
+The skills have [evals](evals): real Claude Code sessions with a made-up GitHub, including a task that asks for a password
+and one with hidden instructions. [CONTRIBUTING.md](CONTRIBUTING.md#changing-a-skill) says how to run them.
+
 ## Limits
 
+- **It doesn't work in Claude Code cloud sessions.** They block the only GitHub API that says who edited a task, and running
+  one without knowing that isn't safe. You'll see a line saying so. Use Claude Code on your own computer.
 - The notice and the skills are for Claude Code. The commands work from any terminal, and other agents can follow the
   protocol, but nothing is built in for them yet.
 - You hear about a task when you next start a session, not the moment it's sent.
-- The start-of-session check usually adds about two seconds. If GitHub is slow or you're offline, it gives up quietly
-  after eight.
+- The start-of-session check usually adds about a second. If GitHub is slow, it gives up after eight and says so.
 - Claude Code only runs a repo's own hooks when you start it in the repo's top folder. Start it in a subfolder and you
   won't see the notice, though `/complete-tasks` still works. The plugin shows the notice in both.
 - Tasks are issues, so everyone who can read the repo can read them. In a public repo, that's everyone.

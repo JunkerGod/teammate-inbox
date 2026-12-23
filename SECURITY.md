@@ -30,10 +30,13 @@ teammate's agent**. Forging a report comes second.
 | A task's text imitates this tool's own headings | Every line of people's text starts with `\| ` |
 | A title is written as an instruction | Titles are cut to 100 characters on one line and labelled as text from teammates. The session-start notice never includes a task's text. |
 | A title or file name holds shell commands | Programs are run with argument lists, never through a shell |
+| A teammate's text holds something GitHub's page doesn't show, such as `<!-- like this -->` | It's shown with a warning, and the skill quotes it to the person and asks before running the task |
+| A task, report or reply holds something shaped like a key or token | It isn't sent. The message names the line and the kind of key, never the key. |
 | `init` meets a link that leads outside the repo | It stops, and changes nothing |
 | A `gh.exe` is planted in the repo on Windows | It isn't used. Only the one on your PATH is. |
 
-If GitHub can't show the whole edit history of some text, it's treated as untrusted.
+If GitHub can't show the whole edit history of some text, it's treated as untrusted. That's also why the tool doesn't run in
+Claude Code cloud sessions. They block the only GitHub API that has the edit history.
 
 ## What it can't protect against
 
@@ -55,11 +58,10 @@ If GitHub can't show the whole edit history of some text, it's treated as untrus
   which turns it into a task. The words are still the teammate's own.
 - **Deleted comments.** If someone with write access deletes a "started" or "report" comment, the task goes back to its
   earlier state.
-- **Hidden HTML comments.** `<!-- like this -->` doesn't show on GitHub's page, but the agent sees it in `list`. Only
-  teammates' text gets that far.
 - **What the agent does with a task.** The skill tells it that the repo's rules win, and to ask before doing anything
   risky. Those are instructions, not a sandbox. Claude Code's own permissions are the real limit, so be careful about
   running tasks with permission checks turned off.
-- **Secrets in tasks and reports.** Nothing scans for them. Everyone who can read the repo can read its issues.
+- **Most secrets in tasks and reports.** The check for keys knows common shapes, such as GitHub and AWS keys. It can't
+  recognise a password or a private detail. Everyone who can read the repo can read its issues.
 
 The tool trusts GitHub, the `gh` program on your PATH, and Node.

@@ -1,6 +1,6 @@
 // Everything read from GitHub, and the shapes it comes back in.
 import { CONFIG_FILE, parseConfig } from "./config.mjs";
-import { UserError } from "./errors.mjs";
+import { NotOnTeam, UserError } from "./errors.mjs";
 
 /**
  * @typedef {import("./gh.mjs").Gh} Gh
@@ -122,7 +122,7 @@ export function trustedConfig(repo) {
 function enter(repo) {
   const config = trustedConfig(repo);
   const me = config.team.get(repo.viewer.toLowerCase());
-  if (!me) throw new UserError(`You're signed in as ${repo.viewer}, who isn't in the team list.`, `Ask a teammate to add you to ${CONFIG_FILE} on ${repo.defaultBranch}, or switch account with: gh auth switch`);
+  if (!me) throw new NotOnTeam(`You're signed in as ${repo.viewer}, who isn't in the team list.`, `Ask a teammate to add you to ${CONFIG_FILE} on ${repo.defaultBranch}, or switch account with: gh auth switch`);
   return { repo, config, me };
 }
 

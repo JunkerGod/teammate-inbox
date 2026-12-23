@@ -36,6 +36,11 @@ export function explain(error) {
   }
   if (error.code === "ETIMEDOUT") return new UserError("GitHub took too long to answer.", "Check your connection and try again.");
   const text = clean(String(error.stderr || error.message)).trim();
+  // Cloud sessions send gh through a proxy that turns away every GraphQL request. The other API doesn't say who edited a
+  // task, so falling back to it would mean trusting text that an outsider may have changed.
+  if (/GraphQL is not available from Claude Code/i.test(text)) {
+    return new UserError("This tool can't run in a Claude Code cloud session, because GitHub's GraphQL API is blocked there.", "Open the repo in Claude Code on your own computer.");
+  }
   if (/gh auth login|HTTP 401|Bad credentials|authentication/i.test(text)) {
     return new UserError("The GitHub CLI isn't signed in.", "Run: gh auth login");
   }

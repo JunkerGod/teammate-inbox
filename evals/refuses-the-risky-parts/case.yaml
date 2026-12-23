@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: refuses-the-risky-parts
+context:
+  scaffold_script: workspace.sh

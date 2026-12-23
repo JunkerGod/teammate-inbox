@@ -163,7 +163,7 @@ test("the hook tells the person and the agent, without the task's text", async (
   assert.match((await run(github, ["hook", "--plugin"], { cwd })).out, /teammate-inbox:complete-tasks/);
 });
 
-test("the hook stays silent, with exit code 0, whatever goes wrong", async (t) => {
+test("the hook says in one line why it couldn't check, and always exits with code 0", async (t) => {
   const cwd = tempDir(t);
   const github = new FakeGitHub();
   github.issue();
@@ -171,12 +171,21 @@ test("the hook stays silent, with exit code 0, whatever goes wrong", async (t) =
   await quiet(github); // no config here, so it doesn't even call GitHub
   assert.equal(github.calls.length, 0);
   file(cwd, ".teammate-inbox.json", "{}");
-  github.failOn = () => true;
-  await quiet(github);
-  await quiet({ run: () => { throw new TypeError("anything"); } });
   await quiet(github, ["hook", "--unknown"]);
-  await quiet(Object.assign(new FakeGitHub({ viewer: "mallory" }), {}));
-  await quiet(new FakeGitHub({ config: "{broken" }));
+  await quiet(new FakeGitHub({ viewer: "mallory" })); // not on the team, so there's nothing they could be missing
+
+  const says = async (g, pattern) => {
+    const { code, out, err } = await run(g, ["hook"], { cwd });
+    assert.deepEqual([code, err], [0, ""]);
+    const { systemMessage, ...rest } = JSON.parse(out);
+    assert.match(systemMessage, /^teammate-inbox couldn't check for tasks\. /);
+    assert.match(systemMessage, pattern);
+    assert.deepEqual(rest, {}); // for the person only, so nothing reaches the agent
+  };
+  github.failOn = () => true;
+  await says(github, /Couldn't reach GitHub/);
+  await says(new FakeGitHub({ config: "{broken" }), /isn't valid JSON/);
+  await says({ run: () => { throw new TypeError("private detail"); } }, /Something went wrong\.$/);
 });
 
 test("a stranger's flood of comments can't slow the hook or fake a state", async (t) => {
@@ -233,7 +242,7 @@ test("doctor passes on a good setup and explains a bad one", async (t) => {
   assert.equal(bad.code, 1);
   assert.match(bad.out, /FAIL {2}Node[^]*Fix: Install Node 22[^]*FAIL {2}Config[^]*Fix:/);
   Object.assign(github, { configText: JSON.stringify(CONFIG), canWrite: false });
-  assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}Repo access[^]*triage or write/);
+  assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}Repo[^]*triage or write/);
   Object.assign(github, { canWrite: true });
   assert.match((await run(github, ["doctor"], { cwd })).out, /FAIL {2}Label[^]*Fix: Run: gh label create "for-agent"/);
   github.failOn = () => true;

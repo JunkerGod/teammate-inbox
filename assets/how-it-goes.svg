@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 426" role="img" aria-label="Alex asks Claude to send Sam a task. Sam's next session shows a notice, and Sam runs it. Alex's next session says there is a new report.">
+<style>text{font:15px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;fill:#e8e3d6}.w{font-weight:700;fill:#9fb5ae}.t{fill:#9fb5ae}.g{fill:#f2b877}</style>
+<rect x="16" y="16" width="848" height="138" rx="10" fill="#17211f" stroke="#33443f"/>
+<text x="36" y="46" class="w">Alex, in Claude Code</text>
+<text x="36" y="78" class="p" xml:space="preserve">&gt; Can you get Sam&#x27;s agent to fix the footer? It covers the text on phones.</text>
+<text x="36" y="102" class="t" xml:space="preserve">Claude writes the task, shows it to Alex, and waits for a yes.</text>
+<text x="36" y="126" class="g" xml:space="preserve">Sent to Sam: https://github.com/team/app/issues/1</text>
+<rect x="16" y="168" width="848" height="138" rx="10" fill="#17211f" stroke="#33443f"/>
+<text x="36" y="198" class="w">Sam, starting Claude Code later</text>
+<text x="36" y="230" class="g" xml:space="preserve">teammate-inbox: 1 open task for you, 1 not started. Type /complete-tasks to run it.</text>
+<text x="36" y="254" class="p" xml:space="preserve">&gt; /complete-tasks</text>
+<text x="36" y="278" class="t" xml:space="preserve">Claude fixes the footer, then reports back on the issue.</text>
+<rect x="16" y="320" width="848" height="90" rx="10" fill="#17211f" stroke="#33443f"/>
+<text x="36" y="350" class="w">Alex, the next time Claude Code starts</text>
+<text x="36" y="382" class="g" xml:space="preserve">teammate-inbox: 1 new report on tasks you sent. Type /check-status to read it.</text>
+</svg>

@@ -21,14 +21,19 @@ function standIn(cwd, script) {
   return path.join(cwd, "bin dir");
 }
 
-test("without gh, commands explain and the hook stays silent", (t) => {
+/** The hook explains itself in one line of JSON and never fails. */
+function hookSays(hook, pattern) {
+  assert.deepEqual([hook.status, hook.stderr], [0, ""]);
+  assert.match(JSON.parse(hook.stdout).systemMessage, pattern);
+}
+
+test("without gh, commands and the hook both explain", (t) => {
   const cwd = tempDir(t);
   file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
   const list = start(["list"], { cwd, dirs: [cwd] });
   assert.equal(list.status, 1);
   assert.match(list.stderr, /gh\) isn't installed[^]*https:\/\/cli\.github\.com/);
-  const hook = start(["hook"], { cwd, dirs: [cwd] });
-  assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, "", ""]);
+  hookSays(start(["hook"], { cwd, dirs: [cwd] }), /gh\) isn't installed/);
 });
 
 test("the hook stays silent when some of the tool is missing", (t) => {
@@ -44,18 +49,21 @@ test("a hanging gh can't hold the hook past its time budget", { skip: windows, t
   file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
   const from = Date.now();
   const hook = start(["hook"], { cwd, dirs: [standIn(cwd, "setTimeout(() => {}, 60000);")] });
-  assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, "", ""]);
+  hookSays(hook, /took too long/);
   assert.ok(Date.now() - from < 11_000);
 });
 
-test("offline or signed out, commands explain and the hook stays silent", { skip: windows }, (t) => {
-  for (const [message, pattern] of [["error connecting to api.github.com", /Couldn't reach GitHub/], ["To get started with GitHub CLI, please run:  gh auth login", /isn't signed in/]]) {
+test("offline, signed out or in a cloud session, commands and the hook both explain", { skip: windows }, (t) => {
+  for (const [message, pattern] of [
+    ["error connecting to api.github.com", /Couldn't reach GitHub/],
+    ["gh: GitHub GraphQL is not available from Claude Code sessions. Use gh api repos/{owner}/{repo}/... instead. (HTTP 403)", /can't run in a Claude Code cloud session[^]*your own computer/],
+    ["To get started with GitHub CLI, please run:  gh auth login", /isn't signed in/],
+  ]) {
     const cwd = tempDir(t);
     file(cwd, ".teammate-inbox.json", JSON.stringify(CONFIG));
     const dirs = [standIn(cwd, `console.error(${JSON.stringify(message)}); process.exit(1);`)];
     assert.match(start(["list"], { cwd, dirs }).stderr, pattern);
-    const hook = start(["hook"], { cwd, dirs });
-    assert.deepEqual([hook.status, hook.stdout, hook.stderr], [0, "", ""]);
+    hookSays(start(["hook"], { cwd, dirs }), pattern);
   }
 });
 
@@ -97,7 +105,7 @@ test("the npm package holds only what it should, installs into a repo and works 
   const packed = JSON.parse(npm(["pack", "--json", "--pack-destination", cwd], PACKAGE));
   const info = Array.isArray(packed) ? packed[0] : Object.values(packed)[0];
   const files = info.files.map((f) => f.path);
-  const allowed = /^(cli\.mjs|package\.json|LICENSE|README\.md|SECURITY\.md|CHANGELOG\.md|docs\/protocol\.md|src\/.+\.mjs|skills\/[\w-]+\/SKILL\.md|hooks\/hooks\.json|\.claude-plugin\/(plugin|marketplace)\.json)$/;
+  const allowed = /^(cli\.mjs|package\.json|LICENSE|README\.md|SECURITY\.md|CHANGELOG\.md|docs\/protocol\.md|src\/.+\.mjs|skills\/[\w-]+\/SKILL\.md|assets\/icon\.png|hooks\/hooks\.json|\.claude-plugin\/(plugin|marketplace)\.json)$/;
   assert.deepEqual(files.filter((f) => !allowed.test(f)), []);
   for (const needed of ["cli.mjs", "LICENSE", "README.md", "src/main.mjs", "skills/complete-tasks/SKILL.md", "hooks/hooks.json"]) assert.ok(files.includes(needed), needed);
 
@@ -115,5 +123,5 @@ test("the npm package holds only what it should, installs into a repo and works 
   assert.equal(execFileSync(process.execPath, [path.join(copy, "cli.mjs"), "--version"], { encoding: "utf8" }).trim(), VERSION);
   const { main: copiedMain } = await import(pathToFileURL(path.join(copy, "src/main.mjs")).href);
   assert.match((await run(github, ["list"], { cwd, entry: copiedMain, packageRoot: copy })).out, /Task #1/);
-  assert.match((await run(github, ["init", "--yes"], { cwd, entry: copiedMain, packageRoot: copy })).err, /npx teammate-inbox@latest init/);
+  assert.match((await run(github, ["init", "--yes"], { cwd, entry: copiedMain, packageRoot: copy })).err, /npx github:JunkerGod\/teammate-inbox init/);
 });
