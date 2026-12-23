@@ -1,0 +1,51 @@
+{
+  "name": "teammate-inbox",
+  "version": "0.1.0",
+  "description": "Hand tasks between teammates' coding agents using only GitHub issues. No server, no database, no new account.",
+  "keywords": [
+    "github-issues",
+    "coding-agents",
+    "handoff",
+    "teams",
+    "cli",
+    "claude-code"
+  ],
+  "homepage": "https://github.com/JunkerGod/teammate-inbox#readme",
+  "bugs": "https://github.com/JunkerGod/teammate-inbox/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JunkerGod/teammate-inbox.git"
+  },
+  "license": "MIT",
+  "author": "Jagath Kiran",
+  "type": "module",
+  "bin": {
+    "teammate-inbox": "cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "src",
+    "skills",
+    "hooks",
+    ".claude-plugin",
+    "docs/protocol.md",
+    "SECURITY.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "lint": "eslint .",
+    "types": "tsc",
+    "check": "npm run lint && npm run types && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "typescript": "^7.1.2"
+  }
+}

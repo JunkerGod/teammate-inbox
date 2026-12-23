@@ -1,0 +1,12 @@
+{
+  "name": "teammate-inbox",
+  "description": "Hand tasks between teammates' coding agents using only GitHub issues",
+  "owner": { "name": "Jagath Kiran" },
+  "plugins": [
+    {
+      "name": "teammate-inbox",
+      "source": "./",
+      "description": "Send tasks to a teammate's agent as GitHub issues, and get a report back"
+    }
+  ]
+}
